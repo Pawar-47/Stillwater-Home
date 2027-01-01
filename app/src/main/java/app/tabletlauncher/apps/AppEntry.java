@@ -3,6 +3,7 @@ package app.tabletlauncher.apps;
 import android.content.ComponentName;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.LauncherActivityInfo;
+import android.os.Build;
 import android.os.Process;
 import android.os.UserHandle;
 
@@ -40,11 +41,13 @@ public final class AppEntry {
         this.workProfile = !Process.myUserHandle().equals(user);
         boolean systemOnly = false;
         try {
-            ApplicationInfo applicationInfo = info.getActivityInfo().applicationInfo;
-            if (applicationInfo != null) {
-                boolean system = (applicationInfo.flags & ApplicationInfo.FLAG_SYSTEM) != 0;
-                boolean updatedSystem = (applicationInfo.flags & ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0;
-                systemOnly = system && !updatedSystem;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                ApplicationInfo applicationInfo = info.getActivityInfo().applicationInfo;
+                if (applicationInfo != null) {
+                    boolean system = (applicationInfo.flags & ApplicationInfo.FLAG_SYSTEM) != 0;
+                    boolean updatedSystem = (applicationInfo.flags & ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0;
+                    systemOnly = system && !updatedSystem;
+                }
             }
         } catch (Exception ignored) {
             // Unknown flags: keep uninstall action available and let Android decide.

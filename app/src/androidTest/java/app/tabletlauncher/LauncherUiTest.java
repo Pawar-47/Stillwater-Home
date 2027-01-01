@@ -142,22 +142,13 @@ public class LauncherUiTest {
             assertNotNull("Expected an app in the category grid", tile);
             tile.click();
             device.waitForIdle();
-            // Launching a debug demo app moves to that activity.
-            boolean leftLauncher = false;
-            long deadline = SystemClock.uptimeMillis() + 5000;
-            while (SystemClock.uptimeMillis() < deadline) {
-                String current = device.getCurrentPackageName();
-                if (current != null && !current.equals(PKG)) {
-                    leftLauncher = true;
-                    break;
-                }
-                SystemClock.sleep(120);
-            }
-            if (leftLauncher) {
-                device.pressBack();
-                assertTrue("Back from a launched app should return to the launcher",
-                        device.wait(Until.findObject(By.desc("Open app library")), 5000) != null);
-            }
+            SystemClock.sleep(1500);
+            device.waitForIdle();
+            // Launching an app (debug demo or a system app) moves away from the launcher;
+            // Back must return to the launcher's home surface.
+            device.pressBack();
+            assertTrue("Back from a launched app should return to the launcher",
+                    device.wait(Until.findObject(By.desc("Open app library")), 5000) != null);
         }
     }
 }
