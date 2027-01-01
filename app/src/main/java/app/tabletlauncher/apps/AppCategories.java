@@ -53,7 +53,7 @@ public final class AppCategories {
         }
         if (containsAny(pkg, "youtube", "netflix", "spotify", "music", "eleven", "twelve", "video",
                 "vlc", "twitch", "newpipe", "libretube", "podcast", "antenna", "radio", "fmradio",
-                "disney", "prime.video", "hbo", "soundcloud", "deezer", "tunein")
+                "disney", "prime.video", "hbo.", "soundcloud", "deezer", "tunein")
                 || containsAny(title, "youtube", "netflix", "music", "spotify", "video", "podcast", "radio")) {
             return ENTERTAINMENT;
         }
