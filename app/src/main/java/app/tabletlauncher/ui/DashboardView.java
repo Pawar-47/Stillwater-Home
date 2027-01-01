@@ -36,6 +36,7 @@ import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 
+import app.tabletlauncher.R;
 import app.tabletlauncher.apps.AppEntry;
 import app.tabletlauncher.icons.IconLoader;
 
@@ -830,7 +831,7 @@ public final class DashboardView extends ScrollView {
             text.setTextAlign(Paint.Align.LEFT);
             text.setColor(0xFFFFFFFF);
             text.setTextSize(Ui.dp(context, 13.5f));
-            canvas.drawText("Storage", pad + iconW + Ui.dp(context, 8), pad + Ui.dp(context, 15));
+            canvas.drawText("Storage", pad + iconW + Ui.dp(context, 8), pad + Ui.dp(context, 15), text);
             text.setTextSize(Ui.dp(context, 12f));
             text.setColor(0xCCFFFFFF);
             String used = Formatter.formatFileSize(context, usedBytes);
