@@ -48,7 +48,7 @@ public final class AppLibraryOverlay extends FrameLayout {
     private final LinearLayout panel;
     private final EditText search;
     private final GridView grid;
-    private final TextView emptyView;
+    private final LinearLayout emptyView;
     private final TextView subtitle;
     private final AlphabetIndexView alphabetIndex;
     private final AppAdapter adapter;

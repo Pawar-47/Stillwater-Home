@@ -42,13 +42,7 @@ public final class ShortcutPanel extends PanelDialog {
             row.setClickable(true);
             row.setFocusable(true);
             ImageView icon = new ImageView(activity);
-            Drawable drawable = null;
-            try {
-                drawable = info.getIcon(density);
-            } catch (Exception ignored) {
-                // Fall back to app icon.
-            }
-            icon.setImageDrawable(drawable != null ? drawable : fallbackIcon);
+            icon.setImageDrawable(fallbackIcon);
             icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
             icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(

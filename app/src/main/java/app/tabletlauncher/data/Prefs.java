@@ -23,10 +23,12 @@ public final class Prefs {
     private static final String KEY_DOCK_OFFSET = "dock_offset_dp";
     private static final String KEY_SHOW_RECENTS = "show_recents";
 
+    private final Context context;
     private final SharedPreferences preferences;
 
     public Prefs(Context context) {
-        preferences = context.getSharedPreferences(FILE, Context.MODE_PRIVATE);
+        this.context = context.getApplicationContext();
+        preferences = this.context.getSharedPreferences(FILE, Context.MODE_PRIVATE);
     }
 
     public LauncherLayout loadLayout() {
@@ -155,7 +157,7 @@ public final class Prefs {
 
     @SuppressWarnings("deprecation")
     private LauncherLayout migrateLegacy() {
-        SharedPreferences legacy = preferences.getContext().getSharedPreferences(LEGACY_FILE, Context.MODE_PRIVATE);
+        SharedPreferences legacy = context.getSharedPreferences(LEGACY_FILE, Context.MODE_PRIVATE);
         String oldItems = legacy.getString("items", null);
         if (oldItems == null) {
             return null;

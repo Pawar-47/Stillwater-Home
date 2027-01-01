@@ -13,8 +13,8 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.pm.LauncherActivityInfo;
 import android.content.pm.LauncherApps;
+import android.content.pm.LauncherApps.ShortcutQuery;
 import android.content.pm.ShortcutInfo;
-import android.content.pm.ShortcutQuery;
 import android.content.res.Configuration;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
@@ -1542,7 +1542,7 @@ public final class LauncherActivity extends Activity implements UiHost, AppLibra
 
     private void launchShortcut(AppEntry app, ShortcutInfo shortcut) {
         try {
-            launcherApps.startShortcut(app.info.getComponentName(), shortcut.getId(), null, null, app.user);
+            launcherApps.startShortcut(app.packageName, shortcut.getId(), null, null, app.user);
             recents.record(app.key);
             if (prefs.showRecents()) {
                 updateDock();
@@ -1732,7 +1732,7 @@ public final class LauncherActivity extends Activity implements UiHost, AppLibra
             if (changed) {
                 persistLayout();
                 rebuildHomeToPage(pager.currentPage());
-                announceForAccessibility("Moved");
+                root.announceForAccessibility("Moved");
             } else {
                 toast("These items could not be combined.");
             }
@@ -2168,7 +2168,7 @@ public final class LauncherActivity extends Activity implements UiHost, AppLibra
                 if (loaded != null && loaded.length() > 0) {
                     label = loaded.toString();
                 }
-                icon = info.loadIcon(getPackageManager());
+                icon = info.loadIcon(LauncherActivity.this);
             } catch (Exception ignored) {
                 // Keep defaults.
             }

@@ -69,7 +69,7 @@ public final class WallpaperPanel extends PanelDialog {
         }
         body.addView(rows);
 
-        TextView device = PanelUi.row(activity, "Choose from device…",
+        View device = PanelUi.row(activity, "Choose from device…",
                 "Pick an image with Android's system picker", () -> {
                     closed = true;
                     dismissImmediately();

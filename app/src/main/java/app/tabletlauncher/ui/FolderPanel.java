@@ -117,7 +117,7 @@ public final class FolderPanel extends PanelDialog {
         scroll.setVerticalScrollBarEnabled(false);
         scroll.setClipToPadding(false);
         scroll.setPadding(Ui.dp(activity, 8), Ui.dp(activity, 8), Ui.dp(activity, 8), Ui.dp(activity, 10));
-        FolderGridView grid = new FolderGridView(activity, host, folderId, installed, editMode, this::onContentChanged);
+        FolderGridView grid = new FolderGridView(activity, host, folderId, installed, editMode, this::refreshAfterEdit);
         scroll.addView(grid, new ScrollView.LayoutParams(
                 ScrollView.LayoutParams.MATCH_PARENT, ScrollView.LayoutParams.WRAP_CONTENT));
         body.addView(scroll, new LinearLayout.LayoutParams(
@@ -136,7 +136,7 @@ public final class FolderPanel extends PanelDialog {
         }).show();
     }
 
-    private void onContentChanged() {
+    private void refreshAfterEdit() {
         if (closed) {
             return;
         }

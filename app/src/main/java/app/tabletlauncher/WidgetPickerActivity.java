@@ -125,7 +125,7 @@ public final class WidgetPickerActivity extends Activity {
                         continue;
                     }
                     if (info.widgetCategory != 0
-                            && (info.widgetCategory & AppWidgetProviderInfo.WIDGET_CATEGORY_HOME) == 0) {
+                            && (info.widgetCategory & 1) == 0) { // WIDGET_CATEGORY_HOME = 1
                         continue;
                     }
                     result.add(info);
@@ -163,7 +163,7 @@ public final class WidgetPickerActivity extends Activity {
         ImageView icon = new ImageView(this);
         Drawable drawable = null;
         try {
-            drawable = info.loadIcon(getPackageManager());
+            drawable = info.loadIcon(this);
         } catch (Exception ignored) {
             // Use default icon.
         }

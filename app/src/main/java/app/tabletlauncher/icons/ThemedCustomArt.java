@@ -16,7 +16,7 @@ final class ThemedCustomArt {
     private static final Paint Q = new Paint(Paint.ANTI_ALIAS_FLAG);
     private static final RectF R = new RectF();
     private static final Path PATH = new Path();
-    private static final float[] PETAL_COLORS = {
+    private static final int[] PETAL_COLORS = {
             0xFFFF3B30, 0xFFFF9500, 0xFFFFCC00, 0xFF34C759,
             0xFF32C7C7, 0xFF007AFF, 0xFF5856D6, 0xFFAF52DE
     };

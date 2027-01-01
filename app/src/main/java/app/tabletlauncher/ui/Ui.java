@@ -149,12 +149,6 @@ public final class Ui {
         return view;
     }
 
-    public static View divider(Context c) {
-        View view = new View(c);
-        view.setBackgroundColor(divider(c));
-        return view;
-    }
-
     public static ViewGroup.LayoutParams lp(int width, int height) {
         return new ViewGroup.LayoutParams(width, height);
     }
