@@ -163,7 +163,7 @@ public final class WidgetPickerActivity extends Activity {
         ImageView icon = new ImageView(this);
         Drawable drawable = null;
         try {
-            drawable = info.loadIcon(this);
+            drawable = info.loadIcon(this, getResources().getDisplayMetrics().densityDpi);
         } catch (Exception ignored) {
             // Use default icon.
         }

@@ -2168,7 +2168,7 @@ public final class LauncherActivity extends Activity implements UiHost, AppLibra
                 if (loaded != null && loaded.length() > 0) {
                     label = loaded.toString();
                 }
-                icon = info.loadIcon(LauncherActivity.this);
+                icon = info.loadIcon(LauncherActivity.this, getResources().getDisplayMetrics().densityDpi);
             } catch (Exception ignored) {
                 // Keep defaults.
             }

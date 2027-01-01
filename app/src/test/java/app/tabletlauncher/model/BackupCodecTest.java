@@ -46,7 +46,7 @@ public class BackupCodecTest {
         assertFalse(json.contains("widgetId")); // widgets are device-specific and not exported
         BackupCodec.Restore restore = BackupCodec.parseAndValidate(json, installed());
         assertEquals(0, restore.missingApps);
-        assertEquals(1, restore.layout.pageItems(0).size());
+        assertEquals(2, restore.layout.pageItems(0).size());
         assertTrue(restore.layout.pageItems(0).get(0).isFolder());
         assertEquals(Arrays.asList("app.three/.Main#0"), restore.layout.favorites());
         assertTrue(restore.layout.widgets().isEmpty());

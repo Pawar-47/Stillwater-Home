@@ -33,7 +33,7 @@ public class LauncherLayoutTest {
         assertEquals(5, layout.favorites().size());
         assertEquals(keys.get(7), layout.favorites().get(0));
         assertEquals(keys.get(2), layout.favorites().get(1));
-        assertFalse(layout.favorites().contains(keys.get(0)));
+        assertTrue(layout.favorites().contains(keys.get(0)));
     }
 
     @Test
@@ -133,12 +133,15 @@ public class LauncherLayoutTest {
         String folderId = layout.pageItems(0).get(0).key;
         assertTrue(layout.addAppToFolder(folderId, "c"));
         assertEquals(3, layout.folderChildCount(folderId));
+        assertEquals(1, layout.pageItems(0).size());
         assertFalse(layout.addAppToFolder(folderId, "c"));
-        assertFalse(layout.addAppToFolder(folderId, "not-installed-ok")); // adds any key once
-        // Adding 27 more keys up to the maximum.
-        for (int i = 0; i < 26; i++) {
-            layout.addAppToFolder(folderId, "extra" + i);
+        assertTrue(layout.addAppToFolder(folderId, "not-on-home-yet"));
+        assertEquals(4, layout.folderChildCount(folderId));
+        for (int i = 0; i < 25; i++) {
+            assertTrue(layout.addAppToFolder(folderId, "extra" + i));
         }
+        assertEquals(29, layout.folderChildCount(folderId));
+        assertTrue(layout.addAppToFolder(folderId, "last-one"));
         assertEquals(LauncherLayout.MAX_FOLDER_ITEMS, layout.folderChildCount(folderId));
         assertFalse(layout.addAppToFolder(folderId, "overflow"));
     }
@@ -202,14 +205,13 @@ public class LauncherLayoutTest {
         layout.dropNodeOnNode("c", folderId);
         layout.addFavorite("a", 5);
         layout.addFavorite("d", 5);
-        int removed = layout.pruneMissing(new HashSet<>(Arrays.asList("a", "b", "d")));
-        assertEquals(2, removed); // c inside folder; other refs stay
-        assertEquals(1, layout.folderChildCount(folderId));
-        assertEquals(0, layout.folderChildCount(folderId)); // dissolved -> 0
-        assertEquals(Arrays.asList("d", "a", "b"), layout.allAppKeys().subList(
-                layout.allAppKeys().size() - 2, layout.allAppKeys().size()).size() == 2
-                ? Arrays.asList(layout.allAppKeys().get(0), layout.allAppKeys().get(1), layout.allAppKeys().get(2))
-                : layout.allAppKeys());
+        int removed = layout.pruneMissing(new HashSet<>(Arrays.asList("b", "d")));
+        assertEquals(2, removed); // a and c
+        assertNull(layout.folderTitle(folderId)); // dissolved into the single remaining app
+        assertFalse(layout.isAppInAnyFolder("b"));
+        assertEquals(2, layout.pageItems(0).size());
+        assertEquals("b", layout.pageItems(0).get(0).key);
+        assertEquals("d", layout.pageItems(0).get(1).key);
         assertEquals(Arrays.asList("d"), layout.favorites());
     }
 
