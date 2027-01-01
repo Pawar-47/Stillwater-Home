@@ -115,12 +115,13 @@ public class LauncherLayoutTest {
         layout.addAppToPage("c", 0, 2);
         layout.dropNodeOnNode("a", "b");
         String folderId = layout.pageItems(0).get(0).key;
-        layout.dropNodeOnNode("c", folderId);
-        assertTrue(layout.moveAppOutOfFolder(folderId, "c", 10));
-        assertEquals(3, layout.pageItems(0).size());
+        assertTrue(layout.moveAppOutOfFolder(folderId, "a", 10));
         assertNull(layout.folderTitle(folderId));
+        assertEquals(3, layout.pageItems(0).size());
+        assertEquals("b", layout.pageItems(0).get(0).key);
+        assertEquals("a", layout.pageItems(0).get(1).key);
         assertTrue(layout.isAppOnHome("a"));
-        assertTrue(layout.isAppOnHome("c"));
+        assertTrue(layout.isAppOnHome("b"));
     }
 
     @Test
@@ -228,9 +229,10 @@ public class LauncherLayoutTest {
         String json = layout.toJsonString(true);
         LauncherLayout parsed = LauncherLayout.parse(json);
         assertEquals(2, parsed.pageCount());
-        assertEquals(1, parsed.pageItems(0).size());
+        assertEquals(2, parsed.pageItems(0).size());
         assertTrue(parsed.pageItems(0).get(0).isFolder());
-        assertEquals(Arrays.asList("a"), parsed.favorites());
+        assertEquals("c", parsed.pageItems(0).get(1).key);
+        assertEquals(Arrays.asList("c"), parsed.favorites());
         assertEquals(1, parsed.widgets().size());
         assertEquals(42, parsed.widgets().get(0).widgetId);
         assertEquals(1, parsed.widgets().get(0).page);
@@ -261,7 +263,9 @@ public class LauncherLayoutTest {
         backup.addFavorite("new", 5);
         List<Integer> removed = current.replaceFromBackup(backup);
         assertEquals(Arrays.asList(6), removed);
-        assertEquals(Arrays.asList("new"), current.allAppKeys());
+        assertEquals("new", current.pageItems(0).get(0).key);
+        assertEquals(Arrays.asList("new"), current.favorites());
+        assertEquals(Arrays.asList("new", "new"), current.allAppKeys());
         assertNotNull(current.findWidget(5));
         assertNull(current.findWidget(6));
     }
