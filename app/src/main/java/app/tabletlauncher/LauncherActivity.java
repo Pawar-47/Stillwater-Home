@@ -226,6 +226,7 @@ public final class LauncherActivity extends Activity implements UiHost, AppLibra
         appWidgetManager = AppWidgetManager.getInstance(this);
         registerPackageCallback();
         registerUninstallReceiver();
+        knownAppKeys.addAll(prefs.knownApps());
         LauncherLayout loaded = prefs.loadLayout();
         if (loaded == null) {
             firstRun = true;
@@ -873,13 +874,11 @@ public final class LauncherActivity extends Activity implements UiHost, AppLibra
     }
 
     private void onAppsDiscovered(List<AppEntry> found) {
-        boolean firstDiscovery = !appsLoaded;
+        boolean layoutExisted = !firstRun;
         List<AppEntry> newlyInstalled = new ArrayList<>();
-        if (!firstDiscovery) {
-            for (AppEntry app : found) {
-                if (!knownAppKeys.contains(app.key)) {
-                    newlyInstalled.add(app);
-                }
+        for (AppEntry app : found) {
+            if (!knownAppKeys.contains(app.key)) {
+                newlyInstalled.add(app);
             }
         }
         appsLoaded = true;
@@ -902,7 +901,7 @@ public final class LauncherActivity extends Activity implements UiHost, AppLibra
                 persistLayout();
             }
         }
-        if (!firstDiscovery && !newlyInstalled.isEmpty()) {
+        if (layoutExisted && !newlyInstalled.isEmpty()) {
             boolean addedToHome = false;
             for (AppEntry app : newlyInstalled) {
                 if (app.workProfile || app.packageName.equals(getPackageName())) {
@@ -922,6 +921,7 @@ public final class LauncherActivity extends Activity implements UiHost, AppLibra
         }
         knownAppKeys.clear();
         knownAppKeys.addAll(appIndex.keySet());
+        prefs.setKnownApps(appIndex.keySet());
         pruneInvalidWidgets();
         if (libraryOverlay != null) {
             libraryOverlay.setApps(apps);

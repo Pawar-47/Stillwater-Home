@@ -28,6 +28,7 @@ public final class Prefs {
     private static final String KEY_SHOW_HOME_WIDGETS = "show_home_widgets";
     private static final String KEY_HOME_WIDGET_PAGE = "home_widget_page";
     private static final String KEY_ICON_SCALE = "icon_scale";
+    private static final String KEY_KNOWN_APPS = "known_apps";
 
     private final Context context;
     private final SharedPreferences preferences;
@@ -178,6 +179,35 @@ public final class Prefs {
 
     public void setIconScale(float value) {
         preferences.edit().putFloat(KEY_ICON_SCALE, clamp(value, 0.85f, 1.15f)).apply();
+    }
+
+    /** Previously discovered app keys, used to notice apps installed while the launcher was stopped. */
+    public java.util.Set<String> knownApps() {
+        java.util.Set<String> result = new java.util.HashSet<>();
+        String raw = preferences.getString(KEY_KNOWN_APPS, "");
+        if (raw != null && !raw.isEmpty()) {
+            for (String key : raw.split("\n")) {
+                if (!key.isEmpty()) {
+                    result.add(key);
+                }
+            }
+        }
+        return result;
+    }
+
+    public void setKnownApps(java.util.Set<String> keys) {
+        StringBuilder builder = new StringBuilder();
+        if (keys != null) {
+            for (String key : keys) {
+                if (key != null && !key.isEmpty() && key.indexOf('\n') < 0) {
+                    if (builder.length() > 0) {
+                        builder.append('\n');
+                    }
+                    builder.append(key);
+                }
+            }
+        }
+        preferences.edit().putString(KEY_KNOWN_APPS, builder.toString()).apply();
     }
 
     public BackupCodec.Settings exportSettings() {

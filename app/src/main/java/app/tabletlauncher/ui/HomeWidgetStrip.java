@@ -188,6 +188,7 @@ public final class HomeWidgetStrip extends LinearLayout {
             weatherCard.invalidate();
         }
         if (photosCard != null) {
+            photosCard.updateDescription();
             photosCard.invalidate();
         }
     }
