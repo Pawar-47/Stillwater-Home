@@ -5,7 +5,7 @@ An original, offline, ultra-lightweight **Android HOME launcher for tablets**, d
 - **No runtime dependencies** — Java 17, native Android Views and platform APIs only.
 - **No internet permission** — no network calls, analytics, ads, Firebase, crash reporting or background services.
 - **Only one normal permission**: `ACCESS_NETWORK_STATE`, used to draw the Wi-Fi/mobile status glyph.
-- **Release-signed APK** published on the [Releases page](https://github.com/Pawar-47/Tablet-Launcher/releases) after the CI tablet-emulator verification passes.
+- **Release-signed APK** published on the [Releases page](https://github.com/Pawar-47/Tablet-Launcher/releases) once the CI build, unit tests, lint and signature verification pass. Device testing is manual on the target LineageOS 24 / Android 17 tablet.
 
 ## Design
 
@@ -46,7 +46,7 @@ All icons, wallpapers and UI glyphs are original artworks drawn in code. No Appl
 | App id | `app.tabletlauncher` |
 | Version | 1.0.0 (`versionCode 1`) |
 
-The app was built and tested on an API 37 tablet emulator in CI. No physical LineageOS tablet was connected to this workspace; see [docs/TESTING.md](docs/TESTING.md) and [docs/PERFORMANCE.md](docs/PERFORMANCE.md) for exactly what was and was not verified.
+The app is built and validated by CI (compilation, JVM tests, Android Lint, debug/test APK assembly and release-signature verification). **Device testing is manual on your physical LineageOS tablet**; no physical tablet or emulator was run in this workspace. See [docs/TESTING.md](docs/TESTING.md) and [docs/PERFORMANCE.md](docs/PERFORMANCE.md) for exactly what was and was not verified.
 
 ## Install and set as default launcher
 
@@ -104,17 +104,20 @@ CI signs every release build with a real release key, never the debug key (the w
 GitHub Actions (`.github/workflows/android.yml`) runs:
 
 1. JVM unit tests for layout/folder/dock/widget logic, backup validation, icon theme mappings and App Library categories.
-2. Android Lint, debug + release builds, `assembleDebugAndroidTest`.
-3. Release APK signature verification (`apksigner`, rejects debug certificates).
-4. An API 37 `pixel_c` tablet emulator job: instrumented UI tests (`connectedDebugAndroidTest`) plus `scripts/verify-emulator.sh` covering HOME role, launch/return, rotation, reboot persistence, package/service footprint and startup/memory measurements, with screenshots uploaded as workflow artifacts.
-5. On `main`, publishing the signed release APK to GitHub Releases once the emulator job succeeds.
+2. Android Lint, debug + release builds, and `assembleDebugAndroidTest` (compiles the instrumented UI tests without running a device).
+3. Release APK signature verification with `apksigner`, rejecting debug certificates.
+4. On `main`, publishing `StillwaterHome-1.0.0-release.apk` and its SHA-256 checksum to GitHub Releases.
 
-Run the same checks on your physical LineageOS tablet from a computer with adb:
+The instrumented tests (`app/src/androidTest/.../LauncherUiTest.java`) and emulator helper scripts are included for optional local testing on an emulator; they were not executed in CI because device testing is manual on your real tablet.
+
+Run device audit and performance scripts on your physical LineageOS tablet from a computer with adb:
 
 ```bash
 bash scripts/device-audit.sh > device-audit.txt        # SDK/fingerprint/CPU/display/RAM/nav/HOME facts
 bash scripts/device-performance.sh                     # cold/warm launch, idle PSS, frame stats
 ```
+
+There is also an optional `scripts/verify-emulator.sh` for emulator runs.
 
 ## Documentation
 
@@ -128,7 +131,7 @@ bash scripts/device-performance.sh                     # cold/warm launch, idle 
 
 ## Known limitations
 
-- Physical 3 GB LineageOS 24 tablet testing and measurement require the user to run the two scripts above with adb; CI evidence is from a tablet emulator (software GPU) and is labelled as such.
+- Device behavior, startup timing, memory use and Android 17/LineageOS 24 compatibility have not been exercised by CI on a real device; you test the signed APK manually on the physical tablet. Run `scripts/device-audit.sh` and `scripts/device-performance.sh` with adb if you want recorded measurements, and report any ROM-specific issues.
 - Category assignments in the App Library are local heuristics from package/label keywords; some third-party apps can land in "Others". The "All" chip and search remain complete.
 - The custom status line is drawn by the launcher while the system status bar is hidden on Home. Transient system bars appear when swiped from the top; dialogs also hide the status bar so the header is not duplicated.
 - Weather and streaming "now playing" widgets from the visual mockup are not faked: the dashboard shows only live offline widgets (clock, calendar, battery, storage, recents, Quick Tools, wallpaper preview). No weather data is fetched because the launcher has no network permission.
