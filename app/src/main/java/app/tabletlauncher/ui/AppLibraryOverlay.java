@@ -335,16 +335,16 @@ public final class AppLibraryOverlay extends FrameLayout {
         List<AppEntry> result = new ArrayList<>();
         String[][] priority = {
                 {"com.android.messaging", "com.google.android.apps.messaging", "org.lineageos.messaging", "com.android.mms"},
-                {"com.android.vending"},
-                {"org.lineageos.jelly", "com.android.browser", "com.android.chrome", "org.mozilla.firefox"},
+                {"com.android.vending", "com.amazon.venezia"},
+                {"org.lineageos.jelly", "com.amazon.cloud9", "com.android.browser", "com.android.chrome", "org.mozilla.firefox"},
                 {"com.google.android.gm", "com.android.email", "org.lineageos.email", "com.microsoft.office.outlook"},
-                {"com.android.gallery3d", "org.lineageos.glimpse", "org.lineageos.gallery", "com.google.android.apps.photos"},
+                {"com.android.gallery3d", "com.amazon.photos", "org.lineageos.glimpse", "org.lineageos.gallery", "com.google.android.apps.photos"},
                 {"com.android.dialer", "com.google.android.dialer", "org.lineageos.dialer", "com.android.phone"},
-                {"com.android.camera2", "org.lineageos.aperture", "com.android.camera"},
+                {"com.android.camera2", "com.amazon.camera", "org.lineageos.aperture", "com.android.camera"},
                 {"com.android.documentsui", "org.lineageos.documentsui", "com.google.android.documentsui"},
-                {"com.android.deskclock", "com.google.android.deskclock", "org.lineageos.deskclock"},
-                {"com.android.calculator2", "com.google.android.calculator", "org.lineageos.calculator"},
-                {"com.android.settings"}
+                {"com.android.deskclock", "com.amazon.clock", "com.google.android.deskclock", "org.lineageos.deskclock"},
+                {"com.android.calculator2", "com.amazon.calculator", "com.google.android.calculator", "org.lineageos.calculator"},
+                {"com.android.settings", "com.amazon.tv.settings", "com.amazon.tv.settings.v2"}
         };
         for (String[] packages : priority) {
             if (result.size() >= 4) {
@@ -421,11 +421,11 @@ public final class AppLibraryOverlay extends FrameLayout {
         } else if (AppCategories.SOCIAL.equals(category)) {
             hints = new String[]{"whatsapp", "instagram", "telegram", "snapchat", "facebook", "twitter", "x.android", "signal", "discord"};
         } else if (AppCategories.UTILITIES.equals(category)) {
-            hints = new String[]{"settings", "deskclock", "clock", "calculator", "maps", "weather", "dialer", "messaging"};
+            hints = new String[]{"settings", "deskclock", "clock", "calculator", "maps", "weather", "cloud9", "dialer", "messaging"};
         } else if (AppCategories.GAMES.equals(category)) {
             hints = new String[]{"play.games", "game", "flipdiving", "diving", "minecraft", "roblox"};
         } else {
-            hints = new String[]{"books", "podcast", "chatgpt", "google", "chrome", "vending", "store", "firefox"};
+            hints = new String[]{"books", "kindle", "podcast", "chatgpt", "google", "chrome", "vending", "venezia", "store", "firefox"};
         }
         List<AppEntry> preview = new ArrayList<>();
         for (String hint : hints) {

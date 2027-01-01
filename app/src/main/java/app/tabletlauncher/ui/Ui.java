@@ -24,7 +24,91 @@ import app.tabletlauncher.data.Prefs;
 /** Shared visual tokens and small view helpers for the original Stillwater design language. */
 public final class Ui {
     public static final int ACCENT = 0xFF3B82F6;
+    public static final String[] ACCENT_IDS = {
+            "auto", "blue", "purple", "pink", "orange", "green", "teal", "gold"
+    };
+
     private Ui() {
+    }
+
+    public static int mix(int color, int other, float amount) {
+        float t = Math.max(0f, Math.min(1f, amount));
+        int r = Math.round(Color.red(color) * (1f - t) + Color.red(other) * t);
+        int g = Math.round(Color.green(color) * (1f - t) + Color.green(other) * t);
+        int b = Math.round(Color.blue(color) * (1f - t) + Color.blue(other) * t);
+        return Color.rgb(r, g, b);
+    }
+
+    public static int lighten(int color, float amount) {
+        return mix(color, 0xFFFFFFFF, amount);
+    }
+
+    public static int darken(int color, float amount) {
+        return mix(color, 0xFF000000, amount);
+    }
+
+    /** Raw accent hue for a chosen accent id (used for swatches and pickers). */
+    public static int accentBase(String id) {
+        if ("purple".equals(id)) {
+            return 0xFF8B5CF6;
+        }
+        if ("pink".equals(id)) {
+            return 0xFFEC4899;
+        }
+        if ("orange".equals(id)) {
+            return 0xFFF97316;
+        }
+        if ("green".equals(id)) {
+            return 0xFF22C55E;
+        }
+        if ("teal".equals(id)) {
+            return 0xFF14B8A6;
+        }
+        if ("gold".equals(id)) {
+            return 0xFFEAB308;
+        }
+        return 0xFF2F7BF6;
+    }
+
+    public static String accentLabel(String id) {
+        if ("purple".equals(id)) {
+            return "Purple";
+        }
+        if ("pink".equals(id)) {
+            return "Pink";
+        }
+        if ("orange".equals(id)) {
+            return "Orange";
+        }
+        if ("green".equals(id)) {
+            return "Green";
+        }
+        if ("teal".equals(id)) {
+            return "Teal";
+        }
+        if ("gold".equals(id)) {
+            return "Gold";
+        }
+        if ("blue".equals(id)) {
+            return "Blue";
+        }
+        return "Wallpaper";
+    }
+
+    /** Resolves the active accent, following the wallpaper when set to auto. */
+    public static int accent(Context c) {
+        Prefs prefs = new Prefs(c);
+        String choice = prefs.accent();
+        int base;
+        if ("auto".equals(choice)) {
+            base = WallpaperRenderer.accentFor(prefs.wallpaper());
+        } else {
+            base = accentBase(choice);
+        }
+        if (isDark(c)) {
+            return lighten(base, 0.22f);
+        }
+        return darken(base, 0.08f);
     }
 
     public static int dp(Context context, float value) {
@@ -69,10 +153,6 @@ public final class Ui {
 
     public static int textSecondary(Context c) {
         return color(c, 0xFF6C6F7A, 0xFFA7AAB5);
-    }
-
-    public static int accent(Context c) {
-        return color(c, 0xFF1E6FE8, 0xFF74A9FF);
     }
 
     public static int destructive(Context c) {

@@ -15,6 +15,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import app.tabletlauncher.apps.AppEntry;
+import app.tabletlauncher.data.Prefs;
 import app.tabletlauncher.model.HomeItem;
 
 /** Recycled-per-page grid of apps and folders with drag-to-reorder, folder drops and page edges. */
@@ -196,7 +197,9 @@ public final class PageGridView extends android.view.ViewGroup {
         int widthDp = Math.round(width / density);
         columns = columnsForWidthDp(widthDp);
         cellWidth = Math.max(1, width / columns);
-        int requestedIcon = Ui.dp(context, widthDp >= 840 ? 86f : widthDp >= 600 ? 76f : 62f);
+        int baseIcon = Ui.dp(context, widthDp >= 840 ? 86f : widthDp >= 600 ? 76f : 62f);
+        float iconScale = new Prefs(context).iconScale();
+        int requestedIcon = Math.round(baseIcon * iconScale);
         iconSize = Math.min(requestedIcon, Math.max(Ui.dp(context, 44), Math.round(cellWidth * 0.52f)));
         int lineHeight = Math.round(13f * scaledDensity * 1.2f);
         int labelArea = lineHeight * 2 + Ui.dp(context, 6) + Ui.dp(context, 10);

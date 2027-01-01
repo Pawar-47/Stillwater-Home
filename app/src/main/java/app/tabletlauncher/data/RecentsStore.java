@@ -66,6 +66,10 @@ public final class RecentsStore {
         }
     }
 
+    public void clear() {
+        preferences.edit().remove("keys").apply();
+    }
+
     public void prune(java.util.Set<String> existingKeys) {
         List<String> keys = recents();
         boolean changed = keys.removeIf(key -> !existingKeys.contains(key));

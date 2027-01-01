@@ -416,6 +416,39 @@ final class ThemedGlyphs {
                     c.restoreToCount(save);
                 }
                 break;
+            case "cart":
+                c.drawLine(20, 28, 31, 28, stroke);
+                c.drawLine(31, 28, 38, 62, stroke);
+                c.drawLine(38, 62, 74, 62, stroke);
+                c.drawLine(40, 38, 79, 38, stroke);
+                c.drawLine(79, 38, 74, 62, stroke);
+                c.drawCircle(43, 76, 6.5f, fill);
+                c.drawCircle(69, 76, 6.5f, fill);
+                break;
+            case "assistant":
+                c.drawCircle(50, 50, 27, stroke);
+                c.drawCircle(50, 50, 10, fill);
+                c.drawArc(new RectF(31, 31, 69, 69), -52, 104, false, stroke);
+                c.drawArc(new RectF(31, 31, 69, 69), 128, 104, false, stroke);
+                break;
+            case "star":
+                {
+                    Path star = new Path();
+                    for (int i = 0; i < 10; i++) {
+                        double angle = -Math.PI / 2 + Math.PI * i / 5.0;
+                        float radius = i % 2 == 0 ? 31f : 14f;
+                        float x = 50 + (float) Math.cos(angle) * radius;
+                        float y = 52 + (float) Math.sin(angle) * radius;
+                        if (i == 0) {
+                            star.moveTo(x, y);
+                        } else {
+                            star.lineTo(x, y);
+                        }
+                    }
+                    star.close();
+                    c.drawPath(star, fill);
+                }
+                break;
             default:
                 c.drawRoundRect(new RectF(24, 24, 76, 76), 14, 14, stroke);
                 c.drawCircle(50, 50, 9, fill);

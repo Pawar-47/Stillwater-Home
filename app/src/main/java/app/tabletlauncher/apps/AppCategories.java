@@ -37,7 +37,8 @@ public final class AppCategories {
         // Games.
         if (pkg.equals("com.google.android.play.games")
                 || containsAny(pkg, "game", "flipdiving", "flip.diving", "minecraft", "roblox",
-                "supercell", "pubg", "amongus", "chess", "solitaire", "sudoku", "miniclip")
+                "supercell", "pubg", "amongus", "chess", "solitaire", "sudoku", "miniclip",
+                "gamecircle", "amazon.kids")
                 || containsAny(title, "game", "diving", "chess", "solitaire", "sudoku",
                 "puzzle", "minecraft", "roblox")) {
             return GAMES;
@@ -65,20 +66,21 @@ public final class AppCategories {
         // Entertainment: video, music, podcasts, radio.
         if (containsAny(pkg, "youtube", "netflix", "spotify", "music", "eleven", "twelve", "video",
                 "vlc", "twitch", "newpipe", "libretube", "podcast", "antenna", "radio", "fmradio",
-                "disney", "prime.video", "hbo.", "soundcloud", "deezer", "tunein")
+                "disney", "prime.video", "hbo.", "soundcloud", "deezer", "tunein",
+                "amazon.avod", "amazon.mp3", "audible", "amazon.firetv", "amazon.imdb")
                 || containsAny(title, "youtube", "netflix", "music", "spotify", "video", "podcast",
-                "radio", "cinema", "tv")) {
+                "radio", "cinema", "tv", "prime video", "audible")) {
             return ENTERTAINMENT;
         }
 
         // Productivity: files, notes, calendar, documents, mail, drives.
-        if (containsAny(pkg, "documentsui", "fileexplorer", "nextapp.fx", "notepad", "notes", "keep",
+        if (containsAny(pkg, "documentsui", "fileexplorer", "filemanager", "nextapp.fx", "notepad", "notes", "keep",
                 "docs", "sheets", "slides", "notion", "calendar", "etar", "trello", "todo", "office",
                 "word", "excel", "powerpoint", "evernote", "obsidian", "reminder", "mail", "gmail",
                 "outlook", "proton", "thunderbird", "fsck.k9", "skydrive", "dropbox", "box.android",
                 "nextcloud", "drive")
                 || containsAny(title, "note", "calendar", "docs", "office", "reminder", "mail",
-                "drive", "files", "file", "productivity", "slack")) {
+                "drive", "files", "file", "productivity", "slack", "kindle", "notebook")) {
             return PRODUCTIVITY;
         }
 
@@ -87,9 +89,11 @@ public final class AppCategories {
                 "osmand", "organicmaps", "mapswithme", "yandexmaps", "mapbox", "terminal", "termux",
                 "traceur", "updater", "seedvault", "stk", "keyboard", "print", "bips", "wallpaper",
                 "backup", "dialer", "phone", "messag", "mms", "contacts", "telecom", "files", "browser",
-                "jelly", "chrome", "firefox", "mozilla", "brave", "opera", "vivaldi", "duckduckgo")
+                "jelly", "chrome", "firefox", "mozilla", "brave", "opera", "vivaldi", "duckduckgo",
+                "cloud9", "silk")
                 || containsAny(title, "setting", "calculator", "clock", "file", "terminal", "weather",
-                "maps", "phone", "messag", "contact", "browser", "chrome", "google", "tool")) {
+                "maps", "phone", "messag", "contact", "browser", "chrome", "google", "tool",
+                "silk", "internet")) {
             return UTILITIES;
         }
 

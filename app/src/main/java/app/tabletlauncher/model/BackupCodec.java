@@ -12,7 +12,14 @@ import java.util.Set;
 public final class BackupCodec {
     public static final String FORMAT = "stillwater-home-backup";
     public static final int VERSION = 1;
-    public static final String[] PRESET_WALLPAPERS = {"aurora", "lake_dusk", "alpine_dawn", "mist_valley", "quiet_night"};
+    public static final String[] PRESET_WALLPAPERS = {
+            "aurora", "lake_dusk", "alpine_dawn", "mist_valley", "quiet_night",
+            "sunset_beach", "emerald_lagoon", "sakura_sky", "golden_dunes",
+            "violet_nebula", "crystal_ice", "coral_reef"
+    };
+    public static final String[] ACCENTS = {
+            "auto", "blue", "purple", "pink", "orange", "green", "teal", "gold"
+    };
 
     public static final class BackupException extends Exception {
         public BackupException(String message) {
@@ -29,6 +36,10 @@ public final class BackupCodec {
         public float dockScale = 1f;
         public int dockOffsetDp = 0;
         public boolean showRecents = false;
+        public String accent = "auto";
+        public boolean showHomeWidgets = true;
+        public int homeWidgetPage = 0;
+        public float iconScale = 1f;
 
         public JSONObject toJson() {
             JSONObject object = new JSONObject();
@@ -41,6 +52,10 @@ public final class BackupCodec {
                 object.put("dockScale", Math.round(dockScale * 100f) / 100f);
                 object.put("dockOffsetDp", dockOffsetDp);
                 object.put("showRecents", showRecents);
+                object.put("accent", accent);
+                object.put("showHomeWidgets", showHomeWidgets);
+                object.put("homeWidgetPage", homeWidgetPage);
+                object.put("iconScale", Math.round(iconScale * 100f) / 100f);
             } catch (JSONException ignored) {
                 // Values are primitives and strings.
             }
@@ -81,6 +96,21 @@ public final class BackupCodec {
             settings.dockScale = (float) Math.max(0.8, Math.min(1.2, scale));
             settings.dockOffsetDp = Math.max(0, Math.min(48, object.optInt("dockOffsetDp", 0)));
             settings.showRecents = object.optBoolean("showRecents", false);
+            String accent = object.optString("accent", "auto");
+            for (String allowed : ACCENTS) {
+                if (allowed.equals(accent)) {
+                    settings.accent = allowed;
+                    break;
+                }
+            }
+            settings.showHomeWidgets = object.optBoolean("showHomeWidgets", true);
+            settings.homeWidgetPage = Math.max(0, Math.min(LauncherLayout.MAX_PAGES - 1,
+                    object.optInt("homeWidgetPage", 0)));
+            double iconScale = object.optDouble("iconScale", 1.0);
+            if (Double.isNaN(iconScale)) {
+                iconScale = 1.0;
+            }
+            settings.iconScale = (float) Math.max(0.85, Math.min(1.15, iconScale));
             return settings;
         }
     }

@@ -91,6 +91,9 @@ public final class IconThemeRegistry {
         IconSpec google = spec("google", 0xFFFFFFFF, 0xFFF0F1F4, "art:google");
         IconSpec notepad = spec("notepad", 0xFFFFFFFF, 0xFFF0F1F4, "art:notes");
         IconSpec whatsapp = spec("whatsapp", 0xFF6CE28D, 0xFF1E9E56, "whatsapp");
+        IconSpec shopping = spec("shopping", 0xFFFFC46B, 0xFFD95B1E, "cart");
+        IconSpec assistant = spec("assistant", 0xFF63D8FF, 0xFF1B6FE0, "assistant");
+        IconSpec kids = spec("kids", 0xFF7EE8C8, 0xFF19A6A0, "star");
 
         add(phone, "com.android.dialer", "com.android.phone", "com.google.android.dialer",
                 "org.lineageos.dialer", "org.lineageos.phone", "com.android.server.telecom");
@@ -226,6 +229,23 @@ public final class IconThemeRegistry {
                 "com.google.android.apps.nexuslauncher", "com.android.providers",
                 "com.android.captiveportallogin", "com.android.sharedstoragebackup");
 
+        // Fire OS / Amazon apps found on Fire HD tablets.
+        add(browser, "com.amazon.cloud9", "com.amazon.cloud9.kids");
+        add(gallery, "com.amazon.photos", "com.amazon.drive");
+        add(settings, "com.amazon.tv.settings", "com.amazon.tv.settings.v2", "com.amazon.settings");
+        add(camera, "com.amazon.camera");
+        add(books, "com.audible.application", "com.amazon.audible");
+        add(music, "com.amazon.mp3", "com.amazon.music");
+        add(video, "com.amazon.avod.thirdpartyclient", "com.amazon.avod", "com.amazon.firetv",
+                "com.amazon.imdb", "com.amazon.imdb.tv.mobile.app");
+        add(store, "com.amazon.venezia", "com.amazon.appstore", "com.amazon.appstore.kids");
+        add(shopping, "com.amazon.mshop.android.shopping", "com.amazon.mshop.android.shopping.sandbox",
+                "com.amazon.windowshop", "com.amazon.mShop.android.shopping");
+        add(assistant, "com.amazon.dee.app", "com.amazon.dee.app.sandbox", "com.amazon.alexa");
+        add(kids, "com.amazon.tahoe", "com.amazon.kids", "com.amazon.freetime");
+        add(system, "com.amazon.firelauncher", "com.amazon.device.help", "com.amazon.dcp",
+                "com.amazon.kindle.kso", "com.amazon.imp");
+
         // Component-specific overrides can be added here at any time.
         BY_COMPONENT.put("com.google.android.apps.photos/com.google.android.apps.photos.home.HomeActivity", gallery);
         BY_COMPONENT.put("com.google.android.apps.maps/com.google.android.maps.MapsActivity", maps);
@@ -267,6 +287,10 @@ public final class IconThemeRegistry {
             String rest = lower.substring("org.lineageos.".length());
             IconSpec byWord = specForWord(rest);
             return byWord != null ? byWord : BY_PACKAGE.get("org.lineageos.settings");
+        }
+        if (lower.startsWith("com.amazon.")) {
+            IconSpec byWord = specForWord(lower.substring("com.amazon.".length()));
+            return byWord != null ? byWord : byPackage("store");
         }
         if (lower.startsWith("com.android.")) {
             IconSpec byWord = specForWord(lower.substring("com.android.".length()));
@@ -353,6 +377,15 @@ public final class IconThemeRegistry {
         }
         if (word.contains("note")) {
             return byPackage("notes");
+        }
+        if (word.contains("kindle") || word.contains("book") || word.contains("read")) {
+            return byPackage("books");
+        }
+        if (word.contains("shop")) {
+            return byPackage("shopping");
+        }
+        if (word.contains("photo")) {
+            return byPackage("gallery");
         }
         return null;
     }

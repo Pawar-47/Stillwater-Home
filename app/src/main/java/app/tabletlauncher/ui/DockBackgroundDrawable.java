@@ -14,6 +14,7 @@ public final class DockBackgroundDrawable extends Drawable {
     private final Paint swatchPaint = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.DITHER_FLAG);
     private final Paint tintPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint borderPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint sheenPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path clipPath = new Path();
     private final RectF rect = new RectF();
     private Bitmap swatch;
@@ -54,6 +55,10 @@ public final class DockBackgroundDrawable extends Drawable {
             canvas.clipPath(clipPath);
             canvas.drawBitmap(swatch, null, rect, swatchPaint);
             canvas.drawRoundRect(rect, radius, radius, tintPaint);
+            sheenPaint.setShader(new android.graphics.LinearGradient(0, rect.top, 0, rect.top + rect.height() * 0.55f,
+                    new int[]{0x2EFFFFFF, 0x00FFFFFF}, null, android.graphics.Shader.TileMode.CLAMP));
+            canvas.drawRoundRect(rect, radius, radius, sheenPaint);
+            sheenPaint.setShader(null);
             canvas.restoreToCount(save);
         } else {
             canvas.drawRoundRect(rect, radius, radius, tintPaint);

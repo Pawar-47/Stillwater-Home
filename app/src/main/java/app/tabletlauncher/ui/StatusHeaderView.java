@@ -110,6 +110,7 @@ public final class StatusHeaderView extends View {
         } else if (networkKind == 2) {
             description.append(". Mobile data");
         }
+        description.append(". Tap for Control Center, long press for recent apps.");
         setContentDescription(description.toString());
         lastLeftText = leftText;
         if (batteryPercent != lastDrawnPercent || networkKind != lastDrawnNetwork

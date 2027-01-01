@@ -15,8 +15,19 @@ public final class WallpaperRenderer {
     public static final String ALPINE_DAWN = "alpine_dawn";
     public static final String MIST_VALLEY = "mist_valley";
     public static final String QUIET_NIGHT = "quiet_night";
+    public static final String SUNSET_BEACH = "sunset_beach";
+    public static final String EMERALD_LAGOON = "emerald_lagoon";
+    public static final String SAKURA_SKY = "sakura_sky";
+    public static final String GOLDEN_DUNES = "golden_dunes";
+    public static final String VIOLET_NEBULA = "violet_nebula";
+    public static final String CRYSTAL_ICE = "crystal_ice";
+    public static final String CORAL_REEF = "coral_reef";
     public static final String DEFAULT = AURORA;
-    public static final String[] PRESETS = {AURORA, LAKE_DUSK, ALPINE_DAWN, MIST_VALLEY, QUIET_NIGHT};
+    public static final String[] PRESETS = {
+            AURORA, LAKE_DUSK, ALPINE_DAWN, MIST_VALLEY, QUIET_NIGHT,
+            SUNSET_BEACH, EMERALD_LAGOON, SAKURA_SKY, GOLDEN_DUNES,
+            VIOLET_NEBULA, CRYSTAL_ICE, CORAL_REEF
+    };
 
     private WallpaperRenderer() {
     }
@@ -37,10 +48,69 @@ public final class WallpaperRenderer {
         if (QUIET_NIGHT.equals(id)) {
             return "Quiet Night";
         }
+        if (SUNSET_BEACH.equals(id)) {
+            return "Sunset Beach";
+        }
+        if (EMERALD_LAGOON.equals(id)) {
+            return "Emerald Lagoon";
+        }
+        if (SAKURA_SKY.equals(id)) {
+            return "Sakura Sky";
+        }
+        if (GOLDEN_DUNES.equals(id)) {
+            return "Golden Dunes";
+        }
+        if (VIOLET_NEBULA.equals(id)) {
+            return "Violet Nebula";
+        }
+        if (CRYSTAL_ICE.equals(id)) {
+            return "Crystal Ice";
+        }
+        if (CORAL_REEF.equals(id)) {
+            return "Coral Reef";
+        }
         if ("custom".equals(id)) {
             return "Your photo";
         }
         return "Aurora";
+    }
+
+    /** Vibrant accent matching each wallpaper, used for automatic theme color. */
+    public static int accentFor(String id) {
+        if (LAKE_DUSK.equals(id)) {
+            return 0xFFF07167;
+        }
+        if (ALPINE_DAWN.equals(id)) {
+            return 0xFFFF8A7A;
+        }
+        if (MIST_VALLEY.equals(id)) {
+            return 0xFF2FB6A8;
+        }
+        if (QUIET_NIGHT.equals(id)) {
+            return 0xFF7B8CFF;
+        }
+        if (SUNSET_BEACH.equals(id)) {
+            return 0xFFFF7B54;
+        }
+        if (EMERALD_LAGOON.equals(id)) {
+            return 0xFF14C2A3;
+        }
+        if (SAKURA_SKY.equals(id)) {
+            return 0xFFF062A6;
+        }
+        if (GOLDEN_DUNES.equals(id)) {
+            return 0xFFE59B2F;
+        }
+        if (VIOLET_NEBULA.equals(id)) {
+            return 0xFF9566FF;
+        }
+        if (CRYSTAL_ICE.equals(id)) {
+            return 0xFF44A9E8;
+        }
+        if (CORAL_REEF.equals(id)) {
+            return 0xFF24BFD9;
+        }
+        return 0xFF3B82F6;
     }
 
     public static boolean isPreset(String id) {
@@ -56,17 +126,30 @@ public final class WallpaperRenderer {
         if (w <= 0 || h <= 0) {
             return;
         }
-        if (AURORA.equals(id) || id == null || (!LAKE_DUSK.equals(id) && !ALPINE_DAWN.equals(id)
-                && !MIST_VALLEY.equals(id) && !QUIET_NIGHT.equals(id))) {
-            drawAurora(canvas, w, h);
+        if (SUNSET_BEACH.equals(id)) {
+            drawSunsetBeach(canvas, w, h);
+        } else if (EMERALD_LAGOON.equals(id)) {
+            drawEmeraldLagoon(canvas, w, h);
+        } else if (SAKURA_SKY.equals(id)) {
+            drawSakuraSky(canvas, w, h);
+        } else if (GOLDEN_DUNES.equals(id)) {
+            drawGoldenDunes(canvas, w, h);
+        } else if (VIOLET_NEBULA.equals(id)) {
+            drawVioletNebula(canvas, w, h);
+        } else if (CRYSTAL_ICE.equals(id)) {
+            drawCrystalIce(canvas, w, h);
+        } else if (CORAL_REEF.equals(id)) {
+            drawCoralReef(canvas, w, h);
         } else if (ALPINE_DAWN.equals(id)) {
             drawAlpineDawn(canvas, w, h);
         } else if (MIST_VALLEY.equals(id)) {
             drawMistValley(canvas, w, h);
         } else if (QUIET_NIGHT.equals(id)) {
             drawQuietNight(canvas, w, h);
-        } else {
+        } else if (LAKE_DUSK.equals(id)) {
             drawReferenceLake(canvas, w, h);
+        } else {
+            drawAurora(canvas, w, h);
         }
         drawVignette(canvas, w, h);
     }
@@ -665,6 +748,429 @@ public final class WallpaperRenderer {
         drawPine(canvas, paint, w * 0.87f, h * 1.0f, h * 0.24f);
         drawPine(canvas, paint, w * 0.06f, h * 1.03f, h * 0.30f);
         drawPine(canvas, paint, w * 0.12f, h * 1.0f, h * 0.20f);
+    }
+
+    private static void drawSunsetBeach(Canvas canvas, float w, float h) {
+        Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        float horizon = h * 0.56f;
+        paint.setShader(new LinearGradient(0, 0, 0, horizon,
+                new int[]{0xFF2B1B5A, 0xFF7B2D7B, 0xFFE0557A, 0xFFFF9A5B, 0xFFFFD58A},
+                new float[]{0f, 0.30f, 0.58f, 0.82f, 1f}, Shader.TileMode.CLAMP));
+        canvas.drawRect(0, 0, w, h, paint);
+        paint.setShader(null);
+        float sunX = w * 0.5f;
+        float sunY = h * 0.52f;
+        float sunR = Math.min(w, h) * 0.085f;
+        paint.setShader(new RadialGradient(sunX, sunY, Math.min(w, h) * 0.62f,
+                new int[]{0xCCFFE3B0, 0x55FFB585, 0x00FFB585}, new float[]{0f, 0.4f, 1f}, Shader.TileMode.CLAMP));
+        canvas.drawCircle(sunX, sunY, Math.min(w, h) * 0.62f, paint);
+        paint.setShader(null);
+        paint.setColor(0xFFFFF0CB);
+        canvas.drawCircle(sunX, sunY, sunR, paint);
+        paint.setColor(0x44FFD7C2);
+        canvas.drawOval(new RectF(w * 0.06f, h * 0.19f, w * 0.42f, h * 0.235f), paint);
+        canvas.drawOval(new RectF(w * 0.54f, h * 0.14f, w * 0.92f, h * 0.185f), paint);
+        canvas.drawOval(new RectF(w * 0.24f, h * 0.30f, w * 0.66f, h * 0.34f), paint);
+        // Distant island silhouette.
+        Path island = new Path();
+        island.moveTo(0, horizon);
+        island.cubicTo(w * 0.10f, h * 0.50f, w * 0.17f, h * 0.50f, w * 0.24f, horizon);
+        island.close();
+        paint.setColor(0xCC2A1E46);
+        canvas.drawPath(island, paint);
+        // Ocean.
+        paint.setShader(new LinearGradient(0, horizon, 0, h,
+                new int[]{0xFFFFB27A, 0xFFE5678C, 0xFF7D4DA8, 0xFF27316F, 0xFF111B48},
+                new float[]{0f, 0.18f, 0.44f, 0.74f, 1f}, Shader.TileMode.CLAMP));
+        canvas.drawRect(0, horizon, w, h, paint);
+        paint.setShader(null);
+        for (int i = 0; i < 22; i++) {
+            float t = i / 21f;
+            float y = horizon + t * (h - horizon) * 0.95f;
+            float half = w * (0.025f + t * 0.12f);
+            float wobble = (float) Math.sin(i * 1.9f) * w * 0.012f;
+            paint.setColor(t < 0.45f ? 0xFFFFE0AD : 0x99FFB6C8);
+            paint.setAlpha((int) (120 * (1f - t * 0.6f)));
+            canvas.drawRoundRect(new RectF(sunX + wobble - half, y, sunX + wobble + half, y + h * 0.005f),
+                    h * 0.004f, h * 0.004f, paint);
+        }
+        paint.setAlpha(255);
+        // Foamy shore in the foreground.
+        paint.setColor(0x33FFFFFF);
+        Path foam = new Path();
+        foam.moveTo(0, h * 0.86f);
+        foam.cubicTo(w * 0.22f, h * 0.80f, w * 0.38f, h * 0.92f, w * 0.58f, h * 0.86f);
+        foam.cubicTo(w * 0.74f, h * 0.81f, w * 0.88f, h * 0.90f, w, h * 0.84f);
+        foam.lineTo(w, h);
+        foam.lineTo(0, h);
+        foam.close();
+        canvas.drawPath(foam, paint);
+        paint.setColor(0x1AFFFFFF);
+        canvas.drawOval(new RectF(w * 0.04f, h * 0.82f, w * 0.52f, h * 0.86f), paint);
+        canvas.drawOval(new RectF(w * 0.48f, h * 0.89f, w * 0.98f, h * 0.93f), paint);
+    }
+
+    private static void drawEmeraldLagoon(Canvas canvas, float w, float h) {
+        Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        float horizon = h * 0.44f;
+        paint.setShader(new LinearGradient(0, 0, 0, horizon,
+                new int[]{0xFF2D8FE0, 0xFF6DC4F5, 0xFFB9E9F7, 0xFFE8FBF4},
+                new float[]{0f, 0.45f, 0.80f, 1f}, Shader.TileMode.CLAMP));
+        canvas.drawRect(0, 0, w, h, paint);
+        paint.setShader(null);
+        paint.setShader(new RadialGradient(w * 0.84f, h * 0.12f, Math.min(w, h) * 0.44f,
+                new int[]{0x99FFF6D0, 0x33FFF6D0, 0x00FFF6D0}, null, Shader.TileMode.CLAMP));
+        canvas.drawCircle(w * 0.84f, h * 0.12f, Math.min(w, h) * 0.44f, paint);
+        paint.setShader(null);
+        paint.setColor(0x55FFFFFF);
+        canvas.drawOval(new RectF(w * 0.08f, h * 0.14f, w * 0.38f, h * 0.18f), paint);
+        canvas.drawOval(new RectF(w * 0.44f, h * 0.09f, w * 0.74f, h * 0.13f), paint);
+        // Lush green cliffs.
+        paint.setColor(0xFF1F7A6C);
+        drawRidge(canvas, paint, w, h, 0.48f, 0.20f,
+                new float[]{0.55f, 0.0f, 0.25f, 0.14f, 0.80f, 0.28f, 0.30f, 0.44f, 0.95f, 0.58f, 0.45f, 0.74f, 0.70f, 0.88f});
+        paint.setColor(0xFF2EA88C);
+        drawRidge(canvas, paint, w, h, 0.53f, 0.12f,
+                new float[]{0.35f, 0.0f, 0.15f, 0.18f, 0.55f, 0.38f, 0.20f, 0.60f, 0.50f, 0.80f, 0.25f, 1.0f});
+        // Turquoise lagoon.
+        paint.setShader(new LinearGradient(0, horizon, 0, h,
+                new int[]{0xFF9BF3E4, 0xFF34D5C2, 0xFF12A6B4, 0xFF0B6A8F, 0xFF073E64},
+                new float[]{0f, 0.24f, 0.5f, 0.78f, 1f}, Shader.TileMode.CLAMP));
+        canvas.drawRect(0, h * 0.50f, w, h, paint);
+        paint.setShader(null);
+        // Sandbar and shallow water shapes.
+        paint.setColor(0x55FFF2C4);
+        Path sand = new Path();
+        sand.moveTo(w * 0.08f, h * 0.72f);
+        sand.cubicTo(w * 0.24f, h * 0.66f, w * 0.38f, h * 0.74f, w * 0.52f, h * 0.70f);
+        sand.cubicTo(w * 0.62f, h * 0.67f, w * 0.72f, h * 0.72f, w * 0.80f, h * 0.69f);
+        sand.cubicTo(w * 0.70f, h * 0.78f, w * 0.40f, h * 0.82f, w * 0.08f, h * 0.78f);
+        sand.close();
+        canvas.drawPath(sand, paint);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeCap(Paint.Cap.ROUND);
+        for (int i = 0; i < 5; i++) {
+            paint.setColor(0x44FFFFFF);
+            paint.setStrokeWidth(Math.max(1.5f, h * 0.003f));
+            float y = h * (0.60f + i * 0.075f);
+            Path wave = new Path();
+            wave.moveTo(-w * 0.04f, y);
+            wave.cubicTo(w * 0.18f, y - h * 0.025f, w * 0.30f, y + h * 0.025f, w * 0.50f, y);
+            wave.cubicTo(w * 0.68f, y - h * 0.02f, w * 0.82f, y + h * 0.02f, w * 1.04f, y);
+            canvas.drawPath(wave, paint);
+        }
+        paint.setStyle(Paint.Style.FILL);
+        // Palm fronds on the right foreground.
+        paint.setColor(0xFF063B4A);
+        Path frond = new Path();
+        frond.moveTo(w * 0.98f, h * 0.98f);
+        frond.cubicTo(w * 0.86f, h * 0.78f, w * 0.72f, h * 0.70f, w * 0.58f, h * 0.68f);
+        frond.cubicTo(w * 0.74f, h * 0.74f, w * 0.86f, h * 0.84f, w * 0.92f, h);
+        frond.close();
+        canvas.drawPath(frond, paint);
+        Path frond2 = new Path();
+        frond2.moveTo(w * 1.02f, h * 0.90f);
+        frond2.cubicTo(w * 0.86f, h * 0.84f, w * 0.72f, h * 0.86f, w * 0.60f, h * 0.92f);
+        frond2.cubicTo(w * 0.76f, h * 0.90f, w * 0.88f, h * 0.94f, w * 0.96f, h);
+        frond2.close();
+        canvas.drawPath(frond2, paint);
+    }
+
+    private static void drawSakuraSky(Canvas canvas, float w, float h) {
+        Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        float horizon = h * 0.62f;
+        paint.setShader(new LinearGradient(0, 0, w * 0.2f, horizon,
+                new int[]{0xFF8AA6F0, 0xFFC2A6EE, 0xFFF6B4D2, 0xFFFFD7C4, 0xFFFFEAD1},
+                new float[]{0f, 0.30f, 0.60f, 0.84f, 1f}, Shader.TileMode.CLAMP));
+        canvas.drawRect(0, 0, w, h, paint);
+        paint.setShader(null);
+        paint.setShader(new RadialGradient(w * 0.70f, h * 0.44f, Math.min(w, h) * 0.5f,
+                new int[]{0xAAFFF3D6, 0x44FFE6CF, 0x00FFE6CF}, null, Shader.TileMode.CLAMP));
+        canvas.drawCircle(w * 0.70f, h * 0.44f, Math.min(w, h) * 0.5f, paint);
+        paint.setShader(null);
+        paint.setColor(0xFFC5B8E8);
+        drawRidge(canvas, paint, w, h, 0.66f, 0.20f,
+                new float[]{0.35f, 0.0f, 0.60f, 0.14f, 0.42f, 0.30f, 0.85f, 0.46f, 0.50f, 0.62f, 0.70f, 0.80f, 0.30f, 1.0f});
+        paint.setColor(0xFFA48CD4);
+        drawRidge(canvas, paint, w, h, 0.70f, 0.11f,
+                new float[]{0.50f, 0.0f, 0.22f, 0.22f, 0.44f, 0.44f, 0.18f, 0.66f, 0.30f, 0.86f, 0.12f, 1.0f});
+        // Teal foreground hill.
+        paint.setShader(new LinearGradient(0, h * 0.72f, 0, h,
+                new int[]{0xFF4E8F92, 0xFF23555C, 0xFF133540}, null, Shader.TileMode.CLAMP));
+        Path hill = new Path();
+        hill.moveTo(0, h * 0.80f);
+        hill.cubicTo(w * 0.24f, h * 0.68f, w * 0.46f, h * 0.80f, w * 0.66f, h * 0.84f);
+        hill.cubicTo(w * 0.82f, h * 0.87f, w * 0.92f, h * 0.78f, w, h * 0.80f);
+        hill.lineTo(w, h);
+        hill.lineTo(0, h);
+        hill.close();
+        canvas.drawPath(hill, paint);
+        paint.setShader(null);
+        // Cherry blossom branch sweeping in from the top left.
+        paint.setColor(0xFF3B2733);
+        Path branch = new Path();
+        branch.moveTo(-w * 0.02f, h * 0.05f);
+        branch.cubicTo(w * 0.14f, h * 0.08f, w * 0.26f, h * 0.06f, w * 0.40f, h * 0.16f);
+        branch.cubicTo(w * 0.28f, h * 0.12f, w * 0.14f, h * 0.14f, -w * 0.02f, h * 0.12f);
+        branch.close();
+        canvas.drawPath(branch, paint);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeCap(Paint.Cap.ROUND);
+        paint.setStrokeWidth(Math.max(2f, h * 0.006f));
+        Path twig = new Path();
+        twig.moveTo(w * 0.20f, h * 0.09f);
+        twig.cubicTo(w * 0.26f, h * 0.18f, w * 0.30f, h * 0.22f, w * 0.36f, h * 0.26f);
+        canvas.drawPath(twig, paint);
+        paint.setStyle(Paint.Style.FILL);
+        int[] blossom = {0xFFFFC1D9, 0xFFFF8FB8, 0xFFFFE0EC, 0xFFF76CA4};
+        for (int i = 0; i < 46; i++) {
+            float fx = ((i * 37 + 11) % 101) / 101f * 0.62f;
+            float fy = (((i * 53 + 7) % 97) / 97f) * 0.34f + 0.02f;
+            if (fx > 0.42f && fy > 0.24f) {
+                continue;
+            }
+            float radius = Math.min(w, h) * (0.008f + (i % 4) * 0.0035f);
+            paint.setColor(blossom[i % blossom.length]);
+            for (int p = 0; p < 5; p++) {
+                double angle = Math.PI * 2 * p / 5 + i;
+                canvas.drawCircle(w * fx + (float) Math.cos(angle) * radius * 0.7f,
+                        h * fy + (float) Math.sin(angle) * radius * 0.7f, radius * 0.62f, paint);
+            }
+            paint.setColor(0xFFFFF3F8);
+            canvas.drawCircle(w * fx, h * fy, radius * 0.32f, paint);
+        }
+        // Floating petals.
+        for (int i = 0; i < 26; i++) {
+            float fx = ((i * 61 + 23) % 103) / 103f;
+            float fy = 0.16f + (((i * 41 + 5) % 71) / 71f) * 0.66f;
+            float r = Math.min(w, h) * 0.006f;
+            paint.setColor(i % 2 == 0 ? 0xCCFFC6DE : 0x99FFE3EE);
+            canvas.save();
+            canvas.rotate(i * 37f, w * fx, h * fy);
+            canvas.drawOval(new RectF(w * fx - r * 1.5f, h * fy - r * 0.7f, w * fx + r * 1.5f, h * fy + r * 0.7f), paint);
+            canvas.restore();
+        }
+    }
+
+    private static void drawGoldenDunes(Canvas canvas, float w, float h) {
+        Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        paint.setShader(new LinearGradient(0, 0, 0, h * 0.60f,
+                new int[]{0xFF6B2E6B, 0xFFC04D62, 0xFFF28A4B, 0xFFFFC46B, 0xFFFFE3A1},
+                new float[]{0f, 0.28f, 0.56f, 0.82f, 1f}, Shader.TileMode.CLAMP));
+        canvas.drawRect(0, 0, w, h, paint);
+        paint.setShader(null);
+        float sunX = w * 0.68f;
+        float sunY = h * 0.42f;
+        paint.setShader(new RadialGradient(sunX, sunY, Math.min(w, h) * 0.55f,
+                new int[]{0xCCFFF0C0, 0x55FFD98A, 0x00FFD98A}, null, Shader.TileMode.CLAMP));
+        canvas.drawCircle(sunX, sunY, Math.min(w, h) * 0.55f, paint);
+        paint.setShader(null);
+        paint.setColor(0xFFFFF3CE);
+        canvas.drawCircle(sunX, sunY, Math.min(w, h) * 0.10f, paint);
+        // Layered sand dunes.
+        int[] duneColors = {0xFFF0A64A, 0xFFE08A35, 0xFFC46B25, 0xFF9C4F1E, 0xFF6E3618};
+        float[] bases = {0.56f, 0.64f, 0.73f, 0.83f, 0.93f};
+        for (int i = 0; i < duneColors.length; i++) {
+            paint.setShader(new LinearGradient(0, h * bases[i], 0, h,
+                    new int[]{duneColors[i], mixDark(duneColors[i], 0.35f)}, null, Shader.TileMode.CLAMP));
+            Path dune = new Path();
+            float base = bases[i];
+            dune.moveTo(0, h * base);
+            dune.cubicTo(w * 0.20f, h * (base - 0.10f), w * 0.34f, h * (base + 0.05f), w * 0.54f, h * (base - 0.03f));
+            dune.cubicTo(w * 0.72f, h * (base - 0.11f), w * 0.86f, h * (base + 0.08f), w, h * (base - 0.02f));
+            dune.lineTo(w, h);
+            dune.lineTo(0, h);
+            dune.close();
+            canvas.drawPath(dune, paint);
+            paint.setShader(null);
+            // Lit crest line.
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            paint.setStrokeWidth(Math.max(1.5f, h * 0.004f));
+            paint.setColor(0x55FFE9B8);
+            Path crest = new Path();
+            crest.moveTo(0, h * base);
+            crest.cubicTo(w * 0.20f, h * (base - 0.10f), w * 0.34f, h * (base + 0.05f), w * 0.54f, h * (base - 0.03f));
+            crest.cubicTo(w * 0.72f, h * (base - 0.11f), w * 0.86f, h * (base + 0.08f), w, h * (base - 0.02f));
+            canvas.drawPath(crest, paint);
+            paint.setStyle(Paint.Style.FILL);
+        }
+    }
+
+    private static void drawVioletNebula(Canvas canvas, float w, float h) {
+        Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        paint.setShader(new LinearGradient(0, 0, w, h,
+                new int[]{0xFF060418, 0xFF1C0B45, 0xFF3B1168, 0xFF1A0A3D},
+                new float[]{0f, 0.35f, 0.7f, 1f}, Shader.TileMode.CLAMP));
+        canvas.drawRect(0, 0, w, h, paint);
+        paint.setShader(null);
+        // Nebula clouds.
+        paint.setShader(new RadialGradient(w * 0.28f, h * 0.36f, Math.min(w, h) * 0.62f,
+                new int[]{0xCC8B3CFF, 0x66FF3EA5, 0x00FF3EA5}, new float[]{0f, 0.45f, 1f}, Shader.TileMode.CLAMP));
+        canvas.drawCircle(w * 0.28f, h * 0.36f, Math.min(w, h) * 0.62f, paint);
+        paint.setShader(new RadialGradient(w * 0.72f, h * 0.60f, Math.min(w, h) * 0.58f,
+                new int[]{0xBB2FD4FF, 0x556C4EFF, 0x00000000}, new float[]{0f, 0.45f, 1f}, Shader.TileMode.CLAMP));
+        canvas.drawCircle(w * 0.72f, h * 0.60f, Math.min(w, h) * 0.58f, paint);
+        paint.setShader(new RadialGradient(w * 0.56f, h * 0.16f, Math.min(w, h) * 0.40f,
+                new int[]{0x99FF7CE0, 0x33FF7CE0, 0x00FF7CE0}, null, Shader.TileMode.CLAMP));
+        canvas.drawCircle(w * 0.56f, h * 0.16f, Math.min(w, h) * 0.40f, paint);
+        paint.setShader(null);
+        // Star field.
+        for (int i = 0; i < 130; i++) {
+            float fx = ((i * 71 + 13) % 997) / 997f;
+            float fy = ((i * 43 + 29) % 613) / 613f;
+            float radius = 0.5f + (i % 5) * 0.32f + (i % 11 == 0 ? 0.7f : 0f);
+            int alpha = 80 + (i * 37) % 170;
+            paint.setColor((alpha << 24) | 0xF2EEFF);
+            canvas.drawCircle(w * fx, h * fy, radius, paint);
+        }
+        // Bright central star flare.
+        float sx = w * 0.64f;
+        float sy = h * 0.32f;
+        paint.setShader(new RadialGradient(sx, sy, Math.min(w, h) * 0.16f,
+                new int[]{0xFFFFFFFF, 0x88BFD4FF, 0x00BFD4FF}, null, Shader.TileMode.CLAMP));
+        canvas.drawCircle(sx, sy, Math.min(w, h) * 0.16f, paint);
+        paint.setShader(null);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(Math.max(1.4f, h * 0.003f));
+        paint.setColor(0x99FFFFFF);
+        canvas.drawLine(sx - w * 0.07f, sy, sx + w * 0.07f, sy, paint);
+        canvas.drawLine(sx, sy - w * 0.07f, sx, sy + w * 0.07f, paint);
+        paint.setStyle(Paint.Style.FILL);
+        // Dark planetary ridge at the bottom.
+        paint.setColor(0xFF0B0620);
+        drawRidge(canvas, paint, w, h, 0.90f, 0.14f,
+                new float[]{0.50f, 0.0f, 0.22f, 0.16f, 0.70f, 0.38f, 0.30f, 0.60f, 0.55f, 0.80f, 0.20f, 1.0f});
+    }
+
+    private static void drawCrystalIce(Canvas canvas, float w, float h) {
+        Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        float horizon = h * 0.62f;
+        paint.setShader(new LinearGradient(0, 0, 0, horizon,
+                new int[]{0xFF0E3C74, 0xFF2C7FBE, 0xFF69C3E8, 0xFFBFE9F5},
+                new float[]{0f, 0.40f, 0.76f, 1f}, Shader.TileMode.CLAMP));
+        canvas.drawRect(0, 0, w, h, paint);
+        paint.setShader(null);
+        // Soft polar light bands.
+        paint.setColor(0x44B6FFE8);
+        Path band = new Path();
+        band.moveTo(0, h * 0.12f);
+        band.cubicTo(w * 0.26f, h * 0.02f, w * 0.44f, h * 0.24f, w * 0.72f, h * 0.10f);
+        band.cubicTo(w * 0.86f, h * 0.04f, w * 0.96f, h * 0.16f, w, h * 0.12f);
+        band.lineTo(w, h * 0.20f);
+        band.cubicTo(w * 0.78f, h * 0.30f, w * 0.50f, h * 0.12f, w * 0.24f, h * 0.24f);
+        band.cubicTo(w * 0.12f, h * 0.30f, w * 0.04f, h * 0.22f, 0, h * 0.22f);
+        band.close();
+        canvas.drawPath(band, paint);
+        // Glacier peaks.
+        paint.setColor(0xFF7FB5DA);
+        drawRidge(canvas, paint, w, h, 0.62f, 0.34f,
+                new float[]{0.55f, 0.0f, 0.30f, 0.16f, 0.78f, 0.32f, 0.40f, 0.48f, 0.86f, 0.66f, 0.46f, 0.84f, 0.30f, 1.0f});
+        paint.setColor(0xFFD9F1FB);
+        snowCap(canvas, paint, w, h, 0.30f, 0.38f, 0.07f, 0.10f);
+        snowCap(canvas, paint, w, h, 0.78f, 0.31f, 0.09f, 0.12f);
+        paint.setColor(0xFF9CCCE9);
+        drawRidge(canvas, paint, w, h, 0.66f, 0.18f,
+                new float[]{0.50f, 0.0f, 0.18f, 0.20f, 0.40f, 0.44f, 0.16f, 0.70f, 0.32f, 0.90f, 0.10f, 1.0f});
+        // Frozen lake.
+        paint.setShader(new LinearGradient(0, horizon, 0, h,
+                new int[]{0xFFA9E3F2, 0xFF4DAED4, 0xFF1E6B9C, 0xFF0D3E66},
+                new float[]{0f, 0.30f, 0.66f, 1f}, Shader.TileMode.CLAMP));
+        canvas.drawRect(0, horizon, w, h, paint);
+        paint.setShader(null);
+        // Ice sheet shards.
+        paint.setColor(0x55FFFFFF);
+        Path shard = new Path();
+        shard.moveTo(0, h * 0.82f);
+        shard.lineTo(w * 0.22f, h * 0.74f);
+        shard.lineTo(w * 0.46f, h * 0.86f);
+        shard.lineTo(w * 0.72f, h * 0.76f);
+        shard.lineTo(w, h * 0.88f);
+        shard.lineTo(w, h);
+        shard.lineTo(0, h);
+        shard.close();
+        canvas.drawPath(shard, paint);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(Math.max(1f, h * 0.002f));
+        paint.setColor(0x88E9FBFF);
+        for (int i = 0; i < 8; i++) {
+            float y = horizon + (h - horizon) * (0.12f + i * 0.10f);
+            canvas.drawLine(w * 0.06f * (i % 3), y, w * (0.34f + (i % 4) * 0.16f), y + h * 0.03f, paint);
+        }
+        paint.setStyle(Paint.Style.FILL);
+    }
+
+    private static void drawCoralReef(Canvas canvas, float w, float h) {
+        Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        paint.setShader(new LinearGradient(0, 0, 0, h,
+                new int[]{0xFF63E4F2, 0xFF22B6D6, 0xFF0C7FB5, 0xFF063E79, 0xFF042250},
+                new float[]{0f, 0.22f, 0.46f, 0.76f, 1f}, Shader.TileMode.CLAMP));
+        canvas.drawRect(0, 0, w, h, paint);
+        paint.setShader(null);
+        // Sun rays filtering from the surface.
+        paint.setColor(0x1AFFFFFF);
+        for (int i = 0; i < 6; i++) {
+            float x = w * (0.08f + i * 0.17f);
+            Path ray = new Path();
+            ray.moveTo(x, 0);
+            ray.lineTo(x + w * 0.09f, 0);
+            ray.lineTo(x + w * 0.22f, h * 0.78f);
+            ray.lineTo(x + w * 0.10f, h * 0.78f);
+            ray.close();
+            canvas.drawPath(ray, paint);
+        }
+        // Distant reef silhouettes.
+        paint.setColor(0x33105E86);
+        drawRidge(canvas, paint, w, h, 0.80f, 0.16f,
+                new float[]{0.40f, 0.0f, 0.15f, 0.18f, 0.60f, 0.40f, 0.25f, 0.64f, 0.72f, 0.84f, 0.30f, 1.0f});
+        // Sandy sea floor.
+        paint.setColor(0x66FFE0A6);
+        Path floor = new Path();
+        floor.moveTo(0, h * 0.90f);
+        floor.cubicTo(w * 0.24f, h * 0.84f, w * 0.46f, h * 0.94f, w * 0.68f, h * 0.88f);
+        floor.cubicTo(w * 0.82f, h * 0.85f, w * 0.94f, h * 0.92f, w, h * 0.90f);
+        floor.lineTo(w, h);
+        floor.lineTo(0, h);
+        floor.close();
+        canvas.drawPath(floor, paint);
+        // Coral clusters.
+        int[] colors = {0xFFFF6F8E, 0xFFFF9A52, 0xFFB56CFF, 0xFFFFD166, 0xFF42E0C8};
+        for (int i = 0; i < 9; i++) {
+            float cx = w * (((i * 43 + 11) % 100) / 100f);
+            float baseY = h * (0.90f + (i % 3) * 0.02f);
+            paint.setColor(colors[i % colors.length]);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            paint.setStrokeWidth(Math.max(3f, w * 0.008f));
+            for (int b = -2; b <= 2; b++) {
+                Path branch = new Path();
+                branch.moveTo(cx, baseY);
+                branch.cubicTo(cx + b * w * 0.012f, baseY - h * 0.06f,
+                        cx + b * w * 0.022f, baseY - h * 0.09f,
+                        cx + b * w * 0.034f, baseY - h * (0.11f + (i % 3) * 0.025f));
+                canvas.drawPath(branch, paint);
+            }
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(colors[(i + 2) % colors.length]);
+            canvas.drawCircle(cx + w * 0.036f, baseY - h * 0.12f, Math.max(2f, w * 0.005f), paint);
+        }
+        // Bubbles.
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(Math.max(1f, h * 0.002f));
+        paint.setColor(0x66FFFFFF);
+        for (int i = 0; i < 14; i++) {
+            float bx = w * (((i * 29 + 7) % 97) / 97f);
+            float by = h * (0.30f + ((i * 53 + 3) % 60) / 100f);
+            canvas.drawCircle(bx, by, Math.max(1.5f, w * (0.004f + (i % 3) * 0.0025f)), paint);
+        }
+        paint.setStyle(Paint.Style.FILL);
+    }
+
+    private static int mixDark(int color, float amount) {
+        int r = Math.round(((color >> 16) & 0xFF) * (1f - amount));
+        int g = Math.round(((color >> 8) & 0xFF) * (1f - amount));
+        int b = Math.round((color & 0xFF) * (1f - amount));
+        return 0xFF000000 | (r << 16) | (g << 8) | b;
     }
 
     private static void drawRidge(Canvas canvas, Paint paint, float w, float h, float baseY, float maxRise, float[] points) {

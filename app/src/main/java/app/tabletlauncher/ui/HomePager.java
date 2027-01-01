@@ -19,7 +19,14 @@ public final class HomePager extends ViewGroup {
         void onPageChanged(int page, int pageCount);
     }
 
+    /** Builds an optional per-page header (home widgets or Android widget shelf) above a grid. */
+    public interface PageHeaderFactory {
+        View headerForPage(int layoutPage);
+    }
+
     private final List<View> pages = new ArrayList<>();
+    private final List<PageGridView> grids = new ArrayList<>();
+    private PageHeaderFactory headerFactory;
     private final Scroller scroller;
     private final int touchSlop;
     private final int minimumVelocity;
@@ -54,6 +61,10 @@ public final class HomePager extends ViewGroup {
         this.listener = listener;
     }
 
+    public void setPageHeaderFactory(PageHeaderFactory factory) {
+        this.headerFactory = factory;
+    }
+
     /** Sets the always-first dashboard page (null removes it). Call before setPages. */
     public void setDashboardPage(View view) {
         dashboardPage = view;
@@ -66,19 +77,38 @@ public final class HomePager extends ViewGroup {
     public void setPages(List<List<HomeItem>> newPages, int requestedPage) {
         removeAllViews();
         pages.clear();
+        grids.clear();
         if (dashboardPage != null) {
             if (dashboardPage.getParent() instanceof ViewGroup) {
                 ((ViewGroup) dashboardPage.getParent()).removeView(dashboardPage);
             }
             addView(dashboardPage);
             pages.add(dashboardPage);
+            grids.add(null);
         }
         for (int i = 0; i < newPages.size(); i++) {
             PageGridView grid = new PageGridView(getContext());
             grid.setHost(host);
             grid.setPage(i, newPages.get(i));
-            addView(grid);
-            pages.add(grid);
+            View header = headerFactory == null ? null : headerFactory.headerForPage(i);
+            if (header != null) {
+                if (header.getParent() instanceof ViewGroup) {
+                    ((ViewGroup) header.getParent()).removeView(header);
+                }
+                android.widget.LinearLayout container = new android.widget.LinearLayout(getContext());
+                container.setOrientation(android.widget.LinearLayout.VERTICAL);
+                container.addView(header, new android.widget.LinearLayout.LayoutParams(
+                        android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
+                        android.widget.LinearLayout.LayoutParams.WRAP_CONTENT));
+                container.addView(grid, new android.widget.LinearLayout.LayoutParams(
+                        android.widget.LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+                addView(container);
+                pages.add(container);
+            } else {
+                addView(grid);
+                pages.add(grid);
+            }
+            grids.add(grid);
         }
         currentPage = Ui.clamp(requestedPage, 0, Math.max(0, pages.size() - 1));
         ensureAround(currentPage);
@@ -104,28 +134,20 @@ public final class HomePager extends ViewGroup {
     }
 
     public PageGridView currentGrid() {
-        if (pages.isEmpty()) {
-            return null;
-        }
-        View page = pages.get(Ui.clamp(currentPage, 0, pages.size() - 1));
-        return page instanceof PageGridView ? (PageGridView) page : null;
+        return gridAt(currentPage);
     }
 
     public PageGridView gridAt(int index) {
-        if (index < 0 || index >= pages.size()) {
+        if (index < 0 || index >= grids.size()) {
             return null;
         }
-        View page = pages.get(index);
-        return page instanceof PageGridView ? (PageGridView) page : null;
+        return grids.get(index);
     }
 
     public int capacity() {
-        for (View page : pages) {
-            if (page instanceof PageGridView) {
-                PageGridView grid = (PageGridView) page;
-                if (grid.capacity() > 0) {
-                    return grid.capacity();
-                }
+        for (PageGridView grid : grids) {
+            if (grid != null && grid.capacity() > 0) {
+                return grid.capacity();
             }
         }
         return 18;
@@ -136,12 +158,11 @@ public final class HomePager extends ViewGroup {
     }
 
     public void ensureAround(int page) {
-        for (int i = 0; i < pages.size(); i++) {
-            View view = pages.get(i);
-            if (!(view instanceof PageGridView)) {
+        for (int i = 0; i < grids.size(); i++) {
+            PageGridView grid = grids.get(i);
+            if (grid == null) {
                 continue;
             }
-            PageGridView grid = (PageGridView) view;
             if (Math.abs(i - page) <= 1) {
                 grid.ensureBuilt();
             } else if (grid.isBuilt()) {
@@ -341,13 +362,10 @@ public final class HomePager extends ViewGroup {
     }
 
     public void onTrimMemory() {
-        for (int i = 0; i < pages.size(); i++) {
-            View view = pages.get(i);
-            if (view instanceof PageGridView) {
-                PageGridView grid = (PageGridView) view;
-                if (Math.abs(i - currentPage) > 1) {
-                    grid.release();
-                }
+        for (int i = 0; i < grids.size(); i++) {
+            PageGridView grid = grids.get(i);
+            if (grid != null && Math.abs(i - currentPage) > 1) {
+                grid.release();
             }
         }
     }

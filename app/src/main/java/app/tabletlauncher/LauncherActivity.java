@@ -1,7 +1,10 @@
 package app.tabletlauncher;
 
+import android.Manifest;
 import android.app.Activity;
 import android.annotation.SuppressLint;
+import android.app.AlarmClock;
+import android.app.PendingIntent;
 import android.appwidget.AppWidgetHost;
 import android.appwidget.AppWidgetManager;
 import android.appwidget.AppWidgetProviderInfo;
@@ -15,6 +18,8 @@ import android.content.IntentFilter;
 import android.content.pm.LauncherActivityInfo;
 import android.content.pm.LauncherApps;
 import android.content.pm.LauncherApps.ShortcutQuery;
+import android.content.pm.PackageInstaller;
+import android.content.pm.PackageManager;
 import android.content.pm.ShortcutInfo;
 import android.content.res.Configuration;
 import android.graphics.Bitmap;
@@ -33,6 +38,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.UserHandle;
+import android.provider.CalendarContract;
 import android.provider.Settings;
 import android.view.DragEvent;
 import android.view.Gravity;
@@ -64,6 +70,8 @@ import java.util.concurrent.Executors;
 
 import app.tabletlauncher.apps.AppEntry;
 import app.tabletlauncher.apps.AppRepository;
+import app.tabletlauncher.data.CalendarRepository;
+import app.tabletlauncher.data.PhotosRepository;
 import app.tabletlauncher.data.Prefs;
 import app.tabletlauncher.data.RecentsStore;
 import app.tabletlauncher.data.WallpaperStore;
@@ -76,7 +84,9 @@ import app.tabletlauncher.model.LauncherLayout;
 import app.tabletlauncher.model.WidgetItem;
 import app.tabletlauncher.ui.ActionSheet;
 import app.tabletlauncher.ui.AppLibraryOverlay;
+import app.tabletlauncher.ui.AppSwitcherOverlay;
 import app.tabletlauncher.ui.BackdropCache;
+import app.tabletlauncher.ui.ControlCenterOverlay;
 import app.tabletlauncher.ui.DockView;
 import app.tabletlauncher.ui.HomeWidgetStrip;
 import app.tabletlauncher.ui.DragSource;
@@ -84,6 +94,7 @@ import app.tabletlauncher.ui.FolderPanel;
 import app.tabletlauncher.ui.HomePager;
 import app.tabletlauncher.ui.IconPackPanel;
 import app.tabletlauncher.ui.MessagePanel;
+import app.tabletlauncher.ui.PageGridView;
 import app.tabletlauncher.ui.PageIndicatorView;
 import app.tabletlauncher.ui.PanelDialog;
 import app.tabletlauncher.ui.SettingsPanel;
@@ -99,13 +110,17 @@ import app.tabletlauncher.ui.WidgetCardView;
 
 /** Native, offline HOME activity: paged grid, dock, folders, App Library, widgets and backup. */
 public final class LauncherActivity extends Activity implements UiHost, AppLibraryOverlay.Listener,
-        SettingsPanel.Listener, WallpaperPanel.Listener, IconPackPanel.Listener, HomeWidgetStrip.Host {
+        SettingsPanel.Listener, WallpaperPanel.Listener, IconPackPanel.Listener, HomeWidgetStrip.Host,
+        ControlCenterOverlay.Listener, AppSwitcherOverlay.Listener {
 
     private static final int WIDGET_HOST_ID = 0x5357;
     private static final int REQUEST_PICK_WALLPAPER = 4401;
     private static final int REQUEST_EXPORT = 4402;
     private static final int REQUEST_IMPORT = 4403;
     private static final int REQUEST_ADD_WIDGET = 4404;
+    private static final int REQUEST_CALENDAR_PERMISSION = 4405;
+    private static final int REQUEST_PHOTOS_PERMISSION = 4406;
+    private static final String ACTION_UNINSTALL_STATUS = "app.tabletlauncher.action.UNINSTALL_STATUS";
     private static final String KEY_PAGE = "launcher_current_page";
 
     private Prefs prefs;
@@ -134,8 +149,6 @@ public final class LauncherActivity extends Activity implements UiHost, AppLibra
     private WallpaperView wallpaperView;
     private StatusHeaderView statusHeader;
     private LinearLayout contentColumn;
-    private HorizontalScrollView widgetShelf;
-    private LinearLayout widgetShelfRow;
     private HomePager pager;
     private HomeWidgetStrip homeWidgetStrip;
     private PageIndicatorView pageIndicator;
@@ -167,13 +180,22 @@ public final class LauncherActivity extends Activity implements UiHost, AppLibra
     private SettingsPanel settingsPanel;
     private FolderPanel folderPanel;
     private WallpaperPanel wallpaperPanel;
+    private ControlCenterOverlay controlCenterOverlay;
+    private AppSwitcherOverlay appSwitcherOverlay;
     private final Map<Integer, WidgetCardView> widgetCards = new HashMap<>();
     private int pendingWidgetId = -1;
     private int pendingWidgetPage;
     private BroadcastReceiver statusReceiver;
+    private BroadcastReceiver uninstallReceiver;
     private int lastDayKey = -1;
     private boolean wallpaperPickerActive;
     private boolean weatherFetchInFlight;
+    private boolean calendarLoadInFlight;
+    private boolean photoLoadInFlight;
+    private boolean calendarPermissionAsked;
+    private boolean photosPermissionAsked;
+    private final Set<String> knownAppKeys = new HashSet<>();
+    private Bitmap photoWidgetBitmap;
 
     private static final class DragSession {
         final DragSource source;
@@ -202,6 +224,8 @@ public final class LauncherActivity extends Activity implements UiHost, AppLibra
         appRepository = new AppRepository(this);
         appWidgetHost = new AppWidgetHost(this, WIDGET_HOST_ID);
         appWidgetManager = AppWidgetManager.getInstance(this);
+        registerPackageCallback();
+        registerUninstallReceiver();
         LauncherLayout loaded = prefs.loadLayout();
         if (loaded == null) {
             firstRun = true;
@@ -256,32 +280,16 @@ public final class LauncherActivity extends Activity implements UiHost, AppLibra
 
         homeWidgetStrip = new HomeWidgetStrip(this, this);
         homeWidgetStrip.setId(R.id.home_widget_strip);
-        contentColumn.addView(homeWidgetStrip, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
-
-        widgetShelf = new HorizontalScrollView(this);
-        widgetShelf.setHorizontalScrollBarEnabled(false);
-        widgetShelf.setVerticalScrollBarEnabled(false);
-        widgetShelf.setClipToPadding(false);
-        widgetShelf.setPadding(Ui.dp(this, 2), Ui.dp(this, 2), Ui.dp(this, 2), Ui.dp(this, 6));
-        widgetShelf.setVisibility(View.GONE);
-        widgetShelfRow = new LinearLayout(this);
-        widgetShelfRow.setOrientation(LinearLayout.HORIZONTAL);
-        widgetShelfRow.setGravity(Gravity.CENTER_VERTICAL);
-        widgetShelf.addView(widgetShelfRow, new HorizontalScrollView.LayoutParams(
-                HorizontalScrollView.LayoutParams.WRAP_CONTENT, HorizontalScrollView.LayoutParams.WRAP_CONTENT));
-        contentColumn.addView(widgetShelf, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
         pager = new HomePager(this);
         pager.setId(R.id.home_pager);
         pager.setHost(this);
+        pager.setPageHeaderFactory(page -> buildPageHeader(page));
         pager.setOnPageChangedListener((page, count) -> {
             savedCurrentPage = page;
             if (pageIndicator != null) {
                 pageIndicator.setPage(page, count);
             }
-            updateWidgetShelf();
         });
         contentColumn.addView(pager, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
@@ -302,6 +310,16 @@ public final class LauncherActivity extends Activity implements UiHost, AppLibra
         dockParams.gravity = Gravity.CENTER_HORIZONTAL;
         dockParams.bottomMargin = Ui.dp(this, draftDockOffsetDp);
         contentColumn.addView(dockView, dockParams);
+
+        statusHeader.setClickable(true);
+        statusHeader.setFocusable(true);
+        statusHeader.setOnClickListener(v -> openControlCenter());
+        statusHeader.setOnLongClickListener(v -> {
+            performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
+            openAppSwitcher();
+            return true;
+        });
+        statusHeader.bringToFront();
 
         root.setOnApplyWindowInsetsListener((v, insets) -> {
             int[] values = Ui.readInsets(insets);
@@ -389,6 +407,14 @@ public final class LauncherActivity extends Activity implements UiHost, AppLibra
     }
 
     private void handleBack() {
+        if (controlCenterOverlay != null && !controlCenterOverlay.isClosing()) {
+            controlCenterOverlay.close();
+            return;
+        }
+        if (appSwitcherOverlay != null && !appSwitcherOverlay.isClosing()) {
+            appSwitcherOverlay.close();
+            return;
+        }
         if (libraryOverlay != null && !libraryOverlay.isClosing()) {
             libraryOverlay.close();
             return;
@@ -428,11 +454,10 @@ public final class LauncherActivity extends Activity implements UiHost, AppLibra
         if (homeWidgetStrip != null) {
             homeWidgetStrip.refreshDynamic();
         }
-        if (!appsLoaded || packageDirty || discoveryFailed) {
-            packageDirty = false;
-            discoveryFailed = false;
-            startDiscovery();
-        }
+        packageDirty = false;
+        discoveryFailed = false;
+        startDiscovery();
+        refreshHomeWidgetData();
         refreshWeatherIfNeeded(false);
         if (prefs.showRecents()) {
             updateDock();
@@ -442,7 +467,6 @@ public final class LauncherActivity extends Activity implements UiHost, AppLibra
     @Override
     protected void onStop() {
         started = false;
-        unregisterPackageCallback();
         try {
             appWidgetHost.stopListening();
         } catch (Exception ignored) {
@@ -462,6 +486,7 @@ public final class LauncherActivity extends Activity implements UiHost, AppLibra
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
+        dismissOverlaysNow();
         if (libraryOverlay != null) {
             dismissLibraryNow();
             resetLibraryReturnFlags();
@@ -487,6 +512,7 @@ public final class LauncherActivity extends Activity implements UiHost, AppLibra
             return;
         }
         if (root != null) {
+            dismissOverlaysNow();
             if (libraryOverlay != null) {
                 dismissLibraryNow();
                 resetLibraryReturnFlags();
@@ -500,6 +526,7 @@ public final class LauncherActivity extends Activity implements UiHost, AppLibra
                 statusHeader.refresh();
                 if (homeWidgetStrip != null) {
                     homeWidgetStrip.updateConfiguration();
+                    homeWidgetStrip.setPalette(Ui.isDark(this), Ui.accent(this));
                 }
                 applyThemeToUi(false);
                 applyInsetsToUi();
@@ -552,6 +579,9 @@ public final class LauncherActivity extends Activity implements UiHost, AppLibra
     @Override
     protected void onDestroy() {
         destroyed = true;
+        dismissOverlaysNow();
+        unregisterPackageCallback();
+        unregisterUninstallReceiver();
         if (settingsPanel != null) {
             settingsPanel.dismissImmediately();
             settingsPanel = null;
@@ -570,6 +600,13 @@ public final class LauncherActivity extends Activity implements UiHost, AppLibra
         mainHandler.removeCallbacksAndMessages(null);
         worker.shutdownNow();
         widgetCards.clear();
+        if (homeWidgetStrip != null) {
+            homeWidgetStrip.setPhoto(null);
+        }
+        if (photoWidgetBitmap != null && !photoWidgetBitmap.isRecycled()) {
+            photoWidgetBitmap.recycle();
+        }
+        photoWidgetBitmap = null;
         if (iconLoader != null) {
             iconLoader.clear();
         }
@@ -623,6 +660,7 @@ public final class LauncherActivity extends Activity implements UiHost, AppLibra
             old.recycle();
         }
         if (homeWidgetStrip != null) {
+            homeWidgetStrip.setPalette(Ui.isDark(this), Ui.accent(this));
             homeWidgetStrip.refreshDynamic();
         }
     }
@@ -835,6 +873,15 @@ public final class LauncherActivity extends Activity implements UiHost, AppLibra
     }
 
     private void onAppsDiscovered(List<AppEntry> found) {
+        boolean firstDiscovery = !appsLoaded;
+        List<AppEntry> newlyInstalled = new ArrayList<>();
+        if (!firstDiscovery) {
+            for (AppEntry app : found) {
+                if (!knownAppKeys.contains(app.key)) {
+                    newlyInstalled.add(app);
+                }
+            }
+        }
         appsLoaded = true;
         apps.clear();
         apps.addAll(found);
@@ -855,6 +902,26 @@ public final class LauncherActivity extends Activity implements UiHost, AppLibra
                 persistLayout();
             }
         }
+        if (!firstDiscovery && !newlyInstalled.isEmpty()) {
+            boolean addedToHome = false;
+            for (AppEntry app : newlyInstalled) {
+                if (app.workProfile || app.packageName.equals(getPackageName())) {
+                    continue;
+                }
+                if (layout.isAppOnHome(app.key) || layout.isAppInAnyFolder(app.key)
+                        || layout.isAppInDock(app.key)) {
+                    continue;
+                }
+                if (addNewAppToHome(app.key)) {
+                    addedToHome = true;
+                }
+            }
+            if (addedToHome) {
+                persistLayout();
+            }
+        }
+        knownAppKeys.clear();
+        knownAppKeys.addAll(appIndex.keySet());
         pruneInvalidWidgets();
         if (libraryOverlay != null) {
             libraryOverlay.setApps(apps);
@@ -865,6 +932,23 @@ public final class LauncherActivity extends Activity implements UiHost, AppLibra
         if (homeWidgetStrip != null) {
             homeWidgetStrip.refreshIcons();
         }
+    }
+
+    private boolean addNewAppToHome(String key) {
+        for (int p = layout.pageCount() - 1; p >= 0; p--) {
+            PageGridView grid = pager == null ? null : pager.gridAt(p);
+            int capacity = grid != null && grid.capacity() > 0 ? grid.capacity() : 12;
+            if (layout.pageItems(p).size() < capacity && layout.addAppToPage(key, p, Integer.MAX_VALUE)) {
+                return true;
+            }
+        }
+        if (layout.pageCount() < LauncherLayout.MAX_PAGES) {
+            int page = layout.addPage();
+            if (page >= 0 && layout.addAppToPage(key, page, Integer.MAX_VALUE)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private LauncherLayout createSeededLayout() {
@@ -909,6 +993,28 @@ public final class LauncherActivity extends Activity implements UiHost, AppLibra
                 if (!app.workProfile && app.packageName.equals(pkg) && !result.contains(app.key)) {
                     result.add(app.key);
                     break;
+                }
+            }
+        }
+        // Fire HD tablets on LineageOS keep the same adaptive dock; fall back to any installed browser,
+        // gallery, files and camera so the dock is still useful on unusual app sets.
+        if (result.size() < 5) {
+            String[] fallbackHints = {"browser", "jelly", "chrome", "firefox", "gallery", "photo",
+                    "documentsui", "file", "camera", "settings"};
+            for (String hint : fallbackHints) {
+                if (result.size() >= 5) {
+                    break;
+                }
+                for (AppEntry app : apps) {
+                    if (app.workProfile || app.packageName.equals(getPackageName())
+                            || result.contains(app.key)) {
+                        continue;
+                    }
+                    String pkg = app.packageName.toLowerCase(java.util.Locale.ROOT);
+                    if (pkg.contains(hint) || app.searchLabel.contains(hint)) {
+                        result.add(app.key);
+                        break;
+                    }
                 }
             }
         }
@@ -1029,7 +1135,6 @@ public final class LauncherActivity extends Activity implements UiHost, AppLibra
         int page = Ui.clamp(requestedPage, 0, Math.max(0, totalPages - 1));
         savedCurrentPage = page;
         pager.setPages(pages, page);
-        updateWidgetShelf();
     }
 
     private int pagerPageForLayout(int layoutPage) {
@@ -1091,55 +1196,81 @@ public final class LauncherActivity extends Activity implements UiHost, AppLibra
     }
 
     private void updateWidgetShelf() {
-        if (widgetShelf == null || widgetShelfRow == null || pager == null) {
-            return;
+        if (pager != null) {
+            rebuildHomeToPage(savedCurrentPage);
         }
-        int page = shelfLayoutPage();
-        widgetShelfRow.removeAllViews();
-        if (page < 0) {
-            widgetShelf.setVisibility(View.GONE);
-            return;
-        }
-        List<WidgetItem> widgets = layout.widgetsOnPage(page);
-        if (widgets.isEmpty()) {
-            widgetShelf.setVisibility(View.GONE);
-            return;
-        }
-        widgetShelf.setVisibility(View.VISIBLE);
-        for (WidgetItem item : widgets) {
-            AppWidgetProviderInfo info = null;
-            try {
-                info = appWidgetManager.getAppWidgetInfo(item.widgetId);
-            } catch (Exception ignored) {
-                // Handled as missing below.
+    }
+
+    private int effectiveHomeWidgetPage() {
+        int count = Math.max(1, layout.pageCount());
+        return Ui.clamp(prefs.homeWidgetPage(), 0, count - 1);
+    }
+
+    /** Per-page header: the home widget row on its chosen page, plus any Android widgets on that page. */
+    private View buildPageHeader(int layoutPage) {
+        LinearLayout header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.VERTICAL);
+        boolean hasContent = false;
+        if (prefs.showHomeWidgets() && layoutPage == effectiveHomeWidgetPage()) {
+            if (homeWidgetStrip.getParent() instanceof ViewGroup) {
+                ((ViewGroup) homeWidgetStrip.getParent()).removeView(homeWidgetStrip);
             }
-            if (info == null) {
-                continue;
-            }
-            WidgetCardView card = widgetCards.get(item.widgetId);
-            if (card == null) {
-                String label = "Widget";
+            homeWidgetStrip.setPalette(Ui.isDark(this), Ui.accent(this));
+            header.addView(homeWidgetStrip, new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+            hasContent = true;
+        }
+        List<WidgetItem> widgets = layout.widgetsOnPage(layoutPage);
+        if (!widgets.isEmpty()) {
+            LinearLayout shelfRow = new LinearLayout(this);
+            shelfRow.setOrientation(LinearLayout.HORIZONTAL);
+            shelfRow.setGravity(Gravity.CENTER_VERTICAL);
+            for (WidgetItem item : widgets) {
+                AppWidgetProviderInfo info = null;
                 try {
-                    CharSequence loaded = info.loadLabel(getPackageManager());
-                    if (loaded != null && loaded.length() > 0) {
-                        label = loaded.toString();
-                    }
+                    info = appWidgetManager.getAppWidgetInfo(item.widgetId);
                 } catch (Exception ignored) {
-                    // Keep generic label.
+                    // Handled as missing below.
                 }
-                card = new WidgetCardView(this, appWidgetHost, info, item.widgetId, label,
-                        Ui.dp(this, item.widthDp), Ui.dp(this, item.heightDp), this::onWidgetOptions);
-                widgetCards.put(item.widgetId, card);
+                if (info == null) {
+                    continue;
+                }
+                WidgetCardView card = widgetCards.get(item.widgetId);
+                if (card == null) {
+                    String label = "Widget";
+                    try {
+                        CharSequence loaded = info.loadLabel(getPackageManager());
+                        if (loaded != null && loaded.length() > 0) {
+                            label = loaded.toString();
+                        }
+                    } catch (Exception ignored) {
+                        // Keep generic label.
+                    }
+                    card = new WidgetCardView(this, appWidgetHost, info, item.widgetId, label,
+                            Ui.dp(this, item.widthDp), Ui.dp(this, item.heightDp), this::onWidgetOptions);
+                    widgetCards.put(item.widgetId, card);
+                }
+                card.updateSize(Ui.dp(this, item.widthDp), Ui.dp(this, item.heightDp));
+                if (card.getParent() instanceof ViewGroup) {
+                    ((ViewGroup) card.getParent()).removeView(card);
+                }
+                shelfRow.addView(card);
             }
-            card.updateSize(Ui.dp(this, item.widthDp), Ui.dp(this, item.heightDp));
-            if (card.getParent() != null) {
-                ((ViewGroup) card.getParent()).removeView(card);
+            if (shelfRow.getChildCount() > 0) {
+                HorizontalScrollView shelf = new HorizontalScrollView(this);
+                shelf.setHorizontalScrollBarEnabled(false);
+                shelf.setVerticalScrollBarEnabled(false);
+                shelf.setClipToPadding(false);
+                shelf.setPadding(Ui.dp(this, 2), Ui.dp(this, 2), Ui.dp(this, 2), Ui.dp(this, 6));
+                shelf.addView(shelfRow, new HorizontalScrollView.LayoutParams(
+                        HorizontalScrollView.LayoutParams.WRAP_CONTENT,
+                        HorizontalScrollView.LayoutParams.WRAP_CONTENT));
+                header.addView(shelf, new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+                hasContent = true;
             }
-            widgetShelfRow.addView(card);
         }
-        if (widgetShelfRow.getChildCount() == 0) {
-            widgetShelf.setVisibility(View.GONE);
-        }
+        return hasContent ? header : null;
     }
 
     private void removeWidgetCard(int widgetId) {
@@ -1156,7 +1287,6 @@ public final class LauncherActivity extends Activity implements UiHost, AppLibra
             }
         }
         widgetCards.clear();
-        widgetShelfRow.removeAllViews();
     }
 
     private void safeDeleteWidgetId(int widgetId) {
@@ -1196,9 +1326,13 @@ public final class LauncherActivity extends Activity implements UiHost, AppLibra
         if (rebuildWidgets) {
             clearWidgetCards();
         }
+        if (homeWidgetStrip != null && !rebuildWidgets) {
+            homeWidgetStrip.updateConfiguration();
+        }
         rebuildHomeToPage(savedCurrentPage);
         updateDock();
         if (homeWidgetStrip != null) {
+            homeWidgetStrip.setPalette(Ui.isDark(this), Ui.accent(this));
             homeWidgetStrip.updateConfiguration();
             homeWidgetStrip.refreshDynamic();
         }
@@ -1234,6 +1368,7 @@ public final class LauncherActivity extends Activity implements UiHost, AppLibra
                         if (iconLoader != null) {
                             iconLoader.clear();
                         }
+                        refreshHomeWidgetData();
                         rebuildHomeToPage(savedCurrentPage);
                     }
                     statusHeader.refresh();
@@ -1635,12 +1770,83 @@ public final class LauncherActivity extends Activity implements UiHost, AppLibra
     }
 
     private void uninstallApp(AppEntry app) {
+        boolean requested = false;
         try {
-            Intent intent = new Intent(Intent.ACTION_DELETE, Uri.parse("package:" + app.packageName));
-            startActivity(intent);
+            PackageInstaller installer = getPackageManager().getPackageInstaller();
+            Intent status = new Intent(ACTION_UNINSTALL_STATUS).setPackage(getPackageName());
+            PendingIntent pending = PendingIntent.getBroadcast(this,
+                    app.packageName.hashCode() & 0x7FFFFFFF, status,
+                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+            installer.uninstall(app.packageName, pending.getIntentSender());
+            requested = true;
+        } catch (Exception ignored) {
+            requested = false;
+        }
+        if (requested) {
+            return;
+        }
+        try {
+            startActivity(new Intent(Intent.ACTION_UNINSTALL_PACKAGE,
+                    Uri.parse("package:" + app.packageName)));
+            return;
+        } catch (Exception ignored) {
+            // Fall through to the generic delete action.
+        }
+        try {
+            startActivity(new Intent(Intent.ACTION_DELETE, Uri.parse("package:" + app.packageName)));
         } catch (Exception e) {
             toast("Uninstall is unavailable.");
         }
+    }
+
+    private void registerUninstallReceiver() {
+        if (uninstallReceiver != null) {
+            return;
+        }
+        uninstallReceiver = new BroadcastReceiver() {
+            @Override
+            public void onReceive(Context context, Intent intent) {
+                if (intent == null) {
+                    return;
+                }
+                int status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS,
+                        PackageInstaller.STATUS_FAILURE);
+                String pkg = intent.getStringExtra(PackageInstaller.EXTRA_PACKAGE_NAME);
+                if (status == PackageInstaller.STATUS_SUCCESS) {
+                    if (pkg != null && iconLoader != null) {
+                        iconLoader.invalidatePackage(pkg);
+                    }
+                    packageDirty = true;
+                    if (started) {
+                        startDiscovery();
+                    }
+                } else if (status != PackageInstaller.STATUS_FAILURE_ABORTED) {
+                    toast("Could not uninstall that app.");
+                }
+            }
+        };
+        IntentFilter filter = new IntentFilter(ACTION_UNINSTALL_STATUS);
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                registerReceiver(uninstallReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
+            } else {
+                registerReceiver(uninstallReceiver, filter);
+            }
+        } catch (Exception e) {
+            uninstallReceiver = null;
+        }
+    }
+
+    private void unregisterUninstallReceiver() {
+        if (uninstallReceiver == null) {
+            return;
+        }
+        try {
+            unregisterReceiver(uninstallReceiver);
+        } catch (Exception ignored) {
+            // Already unregistered.
+        }
+        uninstallReceiver = null;
     }
 
     // ---------------------------------------------------------------- UiHost: drag and dock
@@ -2007,6 +2213,68 @@ public final class LauncherActivity extends Activity implements UiHost, AppLibra
     @Override
     public void onWallpaperOpen() {
         openWallpaperPanel();
+    }
+
+    @Override
+    public void onAccentSelected(String accent) {
+        prefs.setAccent(accent);
+        applyThemeToUi(true);
+        if (statusHeader != null) {
+            statusHeader.refresh();
+        }
+    }
+
+    @Override
+    public void onShowHomeWidgetsChanged(boolean show) {
+        prefs.setShowHomeWidgets(show);
+        rebuildHomeToPage(savedCurrentPage);
+    }
+
+    @Override
+    public void onHomeWidgetPage() {
+        if (settingsPanel != null) {
+            settingsPanel.dismissImmediately();
+            settingsPanel = null;
+        }
+        List<ActionSheet.Action> actions = new ArrayList<>();
+        int current = effectiveHomeWidgetPage();
+        for (int p = 0; p < layout.pageCount() && p < LauncherLayout.MAX_PAGES; p++) {
+            final int target = p;
+            actions.add(ActionSheet.Action.of("Page " + (p + 1) + (p == current ? " · current" : ""), () -> {
+                prefs.setHomeWidgetPage(target);
+                savedCurrentPage = pagerPageForLayout(target);
+                rebuildHomeToPage(savedCurrentPage);
+                toast("Home widgets moved to Page " + (target + 1) + ".");
+            }));
+        }
+        new ActionSheet(this, null, "Home widget page",
+                "The home widget row lives only on this page", actions).show();
+    }
+
+    @Override
+    public void onIconScaleChanged(float scale, boolean persist) {
+        if (persist) {
+            prefs.setIconScale(scale);
+            rebuildHomeToPage(savedCurrentPage);
+        }
+    }
+
+    @Override
+    public void onOpenControlCenter() {
+        if (settingsPanel != null) {
+            settingsPanel.dismissImmediately();
+            settingsPanel = null;
+        }
+        openControlCenter();
+    }
+
+    @Override
+    public void onOpenAppSwitcher() {
+        if (settingsPanel != null) {
+            settingsPanel.dismissImmediately();
+            settingsPanel = null;
+        }
+        openAppSwitcher();
     }
 
     @Override
@@ -2430,6 +2698,10 @@ public final class LauncherActivity extends Activity implements UiHost, AppLibra
         applyWallpaperInitial();
         iconLoader.clear();
         iconLoader.setActivePack(null);
+        if (homeWidgetStrip != null) {
+            homeWidgetStrip.updateConfiguration();
+            homeWidgetStrip.setPalette(Ui.isDark(this), Ui.accent(this));
+        }
         rebuildHomeToPage(0);
         updateDock();
         startIconPackLoadIfNeeded();
@@ -2451,6 +2723,343 @@ public final class LauncherActivity extends Activity implements UiHost, AppLibra
     @Override
     public void requestWeatherRefresh() {
         refreshWeatherIfNeeded(true);
+    }
+
+    private boolean launchFirstInstalled(String... packages) {
+        for (String pkg : packages) {
+            for (AppEntry app : apps) {
+                if (!app.workProfile && app.packageName.equals(pkg)) {
+                    launch(app);
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    @Override
+    public void clockCardTapped() {
+        if (launchFirstInstalled("com.android.deskclock", "com.google.android.deskclock",
+                "org.lineageos.deskclock", "com.sec.android.app.clockpackage", "com.android.clock")) {
+            return;
+        }
+        try {
+            startActivity(new Intent(AlarmClock.ACTION_SHOW_ALARMS));
+        } catch (Exception e) {
+            toast("No clock app is installed.");
+        }
+    }
+
+    @Override
+    public void calendarCardTapped() {
+        if (hasCalendarPermission()) {
+            openCalendarApp();
+            return;
+        }
+        boolean canAsk = !calendarPermissionAsked
+                || shouldShowRequestPermissionRationale(Manifest.permission.READ_CALENDAR);
+        if (canAsk) {
+            calendarPermissionAsked = true;
+            requestPermissions(new String[]{Manifest.permission.READ_CALENDAR}, REQUEST_CALENDAR_PERMISSION);
+        } else {
+            openCalendarApp();
+        }
+    }
+
+    private void openCalendarApp() {
+        if (launchFirstInstalled("com.android.calendar", "com.google.android.calendar",
+                "org.lineageos.etar", "org.lineageos.calendar", "com.etar.calendar",
+                "com.simplemobiletools.calendar.pro")) {
+            return;
+        }
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, CalendarContract.CONTENT_URI));
+        } catch (Exception e) {
+            toast("No calendar app is installed.");
+        }
+    }
+
+    @Override
+    public void photosCardTapped() {
+        if (hasPhotosPermission()) {
+            openPhotosApp();
+            return;
+        }
+        String permission = photosPermissionName();
+        boolean canAsk = !photosPermissionAsked || shouldShowRequestPermissionRationale(permission);
+        if (canAsk) {
+            photosPermissionAsked = true;
+            requestPermissions(new String[]{permission}, REQUEST_PHOTOS_PERMISSION);
+        } else {
+            openPhotosApp();
+        }
+    }
+
+    private void openPhotosApp() {
+        if (launchFirstInstalled("com.android.gallery3d", "com.google.android.apps.photos",
+                "org.lineageos.glimpse", "org.lineageos.gallery", "com.simplemobiletools.gallery.pro")) {
+            return;
+        }
+        openWallpaperPanel();
+    }
+
+    @Override
+    public boolean hasCalendarPermission() {
+        return checkSelfPermission(Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    private String photosPermissionName() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            return Manifest.permission.READ_MEDIA_IMAGES;
+        }
+        return Manifest.permission.READ_EXTERNAL_STORAGE;
+    }
+
+    @Override
+    public boolean hasPhotosPermission() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            return checkSelfPermission(Manifest.permission.READ_MEDIA_IMAGES) == PackageManager.PERMISSION_GRANTED
+                    || checkSelfPermission("android.permission.READ_MEDIA_VISUAL_USER_SELECTED")
+                    == PackageManager.PERMISSION_GRANTED;
+        }
+        return checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    private void refreshHomeWidgetData() {
+        if (hasCalendarPermission()) {
+            loadCalendarEvents();
+        }
+        if (hasPhotosPermission()) {
+            loadLatestPhoto();
+        }
+    }
+
+    private void loadCalendarEvents() {
+        if (calendarLoadInFlight || destroyed) {
+            return;
+        }
+        calendarLoadInFlight = true;
+        final Context appContext = getApplicationContext();
+        worker.execute(() -> {
+            final List<CalendarRepository.Event> loaded = CalendarRepository.today(appContext, 4);
+            mainHandler.post(() -> {
+                calendarLoadInFlight = false;
+                if (destroyed) {
+                    return;
+                }
+                if (homeWidgetStrip != null) {
+                    homeWidgetStrip.setCalendarEvents(loaded);
+                    homeWidgetStrip.refreshDynamic();
+                }
+            });
+        });
+    }
+
+    private void loadLatestPhoto() {
+        if (photoLoadInFlight || destroyed) {
+            return;
+        }
+        photoLoadInFlight = true;
+        final Context appContext = getApplicationContext();
+        worker.execute(() -> {
+            final Bitmap loaded = PhotosRepository.latestThumbnail(appContext, 480);
+            mainHandler.post(() -> {
+                photoLoadInFlight = false;
+                if (destroyed) {
+                    if (loaded != null) {
+                        loaded.recycle();
+                    }
+                    return;
+                }
+                Bitmap old = photoWidgetBitmap;
+                photoWidgetBitmap = loaded;
+                if (homeWidgetStrip != null) {
+                    homeWidgetStrip.setPhoto(loaded);
+                }
+                if (old != null && old != loaded && !old.isRecycled()) {
+                    old.recycle();
+                }
+            });
+        });
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQUEST_CALENDAR_PERMISSION) {
+            if (hasCalendarPermission()) {
+                loadCalendarEvents();
+            } else {
+                if (homeWidgetStrip != null) {
+                    homeWidgetStrip.setCalendarEvents(new ArrayList<>());
+                }
+                toast("Calendar access was not granted.");
+            }
+            if (homeWidgetStrip != null) {
+                homeWidgetStrip.refreshDynamic();
+            }
+        } else if (requestCode == REQUEST_PHOTOS_PERMISSION) {
+            if (hasPhotosPermission()) {
+                loadLatestPhoto();
+            } else {
+                toast("Photo access was not granted.");
+            }
+            if (homeWidgetStrip != null) {
+                homeWidgetStrip.refreshDynamic();
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------- control center and app switcher
+
+    private void openControlCenter() {
+        if (controlCenterOverlay != null) {
+            return;
+        }
+        if (libraryOverlay != null) {
+            dismissLibraryNow();
+            resetLibraryReturnFlags();
+        }
+        if (folderPanel != null && folderPanel.isShowing()) {
+            folderPanel.dismissImmediately();
+            folderPanel = null;
+        }
+        ControlCenterOverlay overlay = new ControlCenterOverlay(this, backdropSwatch, this);
+        overlay.setId(R.id.overlay_control_center);
+        controlCenterOverlay = overlay;
+        root.addView(overlay, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+    }
+
+    @Override
+    public void openAppSwitcher() {
+        if (appSwitcherOverlay != null) {
+            return;
+        }
+        if (controlCenterOverlay != null) {
+            dismissControlCenterNow();
+        }
+        if (libraryOverlay != null) {
+            dismissLibraryNow();
+            resetLibraryReturnFlags();
+        }
+        List<AppEntry> recentApps = new ArrayList<>();
+        for (String key : recents.recents()) {
+            AppEntry app = appIndex.get(key);
+            if (app != null && !recentApps.contains(app)) {
+                recentApps.add(app);
+            }
+        }
+        AppSwitcherOverlay overlay = new AppSwitcherOverlay(this, recentApps, iconLoader,
+                backdropSwatch, this);
+        overlay.setId(R.id.overlay_app_switcher);
+        appSwitcherOverlay = overlay;
+        root.addView(overlay, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        overlay.showAndAnimate();
+    }
+
+    private void dismissControlCenterNow() {
+        if (controlCenterOverlay != null) {
+            ControlCenterOverlay overlay = controlCenterOverlay;
+            controlCenterOverlay = null;
+            overlay.dismissNow();
+            if (overlay.getParent() instanceof ViewGroup) {
+                ((ViewGroup) overlay.getParent()).removeView(overlay);
+            }
+        }
+    }
+
+    private void dismissAppSwitcherNow() {
+        if (appSwitcherOverlay != null) {
+            AppSwitcherOverlay overlay = appSwitcherOverlay;
+            appSwitcherOverlay = null;
+            overlay.dismissNow();
+            if (overlay.getParent() instanceof ViewGroup) {
+                ((ViewGroup) overlay.getParent()).removeView(overlay);
+            }
+        }
+    }
+
+    private void dismissOverlaysNow() {
+        dismissControlCenterNow();
+        dismissAppSwitcherNow();
+    }
+
+    @Override
+    public void onControlCenterClosed() {
+        dismissControlCenterNow();
+    }
+
+    @Override
+    public void onSwitcherClosed() {
+        dismissAppSwitcherNow();
+    }
+
+    @Override
+    public void openSystemPanel(String panel) {
+        try {
+            Intent intent;
+            if ("wifi".equals(panel)) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    intent = new Intent(Settings.Panel.ACTION_WIFI);
+                } else {
+                    intent = new Intent(Settings.ACTION_WIFI_SETTINGS);
+                }
+            } else if ("bluetooth".equals(panel)) {
+                intent = new Intent(Settings.ACTION_BLUETOOTH_SETTINGS);
+            } else if ("airplane".equals(panel)) {
+                intent = new Intent(Settings.ACTION_AIRPLANE_MODE_SETTINGS);
+            } else if ("display".equals(panel)) {
+                intent = new Intent(Settings.ACTION_DISPLAY_SETTINGS);
+            } else {
+                intent = new Intent(Settings.ACTION_SETTINGS);
+            }
+            startActivity(intent);
+        } catch (Exception e) {
+            toast("Settings are unavailable.");
+        }
+    }
+
+    @Override
+    public void openHomeSettings() {
+        openSettingsPanel();
+    }
+
+    @Override
+    public void openAddWidget() {
+        startAddWidgetPicker();
+    }
+
+    @Override
+    public void openMusicApp() {
+        if (!launchFirstInstalled("com.android.music", "org.lineageos.music", "org.lineageos.eleven",
+                "org.lineageos.twelve", "com.google.android.apps.youtube.music", "com.spotify.music",
+                "com.apple.android.music")) {
+            toast("No music app is installed.");
+        }
+    }
+
+    @Override
+    public void showToast(String message) {
+        toast(message);
+    }
+
+    @Override
+    public void onSwitchToApp(AppEntry app) {
+        dismissAppSwitcherNow();
+        launch(app);
+    }
+
+    @Override
+    public void onCloseAllRecents() {
+        recents.clear();
+        if (appSwitcherOverlay != null) {
+            appSwitcherOverlay.setRecents(new ArrayList<>());
+        }
+        if (prefs.showRecents()) {
+            updateDock();
+        }
     }
 
     private void refreshWeatherIfNeeded(boolean force) {

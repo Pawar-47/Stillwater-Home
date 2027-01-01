@@ -1,27 +1,36 @@
 package app.tabletlauncher.ui;
 
 import android.content.Context;
+import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.Typeface;
+import android.os.Handler;
+import android.os.Looper;
 import android.text.TextUtils;
 import android.view.Gravity;
-import android.view.MotionEvent;
 import android.view.View;
 import android.widget.LinearLayout;
 
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Date;
+import java.util.List;
 import java.util.Locale;
 
+import app.tabletlauncher.data.CalendarRepository;
 import app.tabletlauncher.data.WeatherRepository;
 
-/** Compact Home widget row matching the reference: Clock, Weather, Calendar and Photos. */
+/**
+ * Home widget row matching the reference: a live clock linked to the clock app, cached weather,
+ * today's calendar events and a gallery photo. Cards follow the launcher theme and accent.
+ */
 public final class HomeWidgetStrip extends LinearLayout {
     public interface Host {
         void drawCurrentWallpaper(Canvas canvas, float width, float height);
@@ -29,10 +38,24 @@ public final class HomeWidgetStrip extends LinearLayout {
         void openWallpaperPicker();
 
         void requestWeatherRefresh();
+
+        void clockCardTapped();
+
+        void calendarCardTapped();
+
+        void photosCardTapped();
+
+        boolean hasCalendarPermission();
+
+        boolean hasPhotosPermission();
     }
 
     private final Host host;
     private WeatherRepository.Weather weather;
+    private List<CalendarRepository.Event> events = new ArrayList<>();
+    private Bitmap photo;
+    private boolean dark;
+    private int accent = Ui.ACCENT;
     private boolean wide;
     private ClockCard clockCard;
     private WeatherCard weatherCard;
@@ -42,6 +65,8 @@ public final class HomeWidgetStrip extends LinearLayout {
     public HomeWidgetStrip(Context context, Host host) {
         super(context);
         this.host = host;
+        dark = Ui.isDark(context);
+        accent = Ui.accent(context);
         setOrientation(VERTICAL);
         setClipChildren(false);
         setClipToPadding(false);
@@ -56,9 +81,34 @@ public final class HomeWidgetStrip extends LinearLayout {
 
     public void updateConfiguration() {
         boolean shouldWide = isWide();
-        if (shouldWide != wide || getChildCount() == 0) {
+        boolean shouldDark = Ui.isDark(getContext());
+        int shouldAccent = Ui.accent(getContext());
+        if (shouldWide != wide || shouldDark != dark || shouldAccent != accent
+                || getChildCount() == 0) {
             wide = shouldWide;
+            dark = shouldDark;
+            accent = shouldAccent;
             rebuild();
+        }
+    }
+
+    public void setPalette(boolean isDark, int accentColor) {
+        if (dark == isDark && accent == accentColor) {
+            return;
+        }
+        dark = isDark;
+        accent = accentColor;
+        if (clockCard != null) {
+            clockCard.invalidate();
+        }
+        if (calendarCard != null) {
+            calendarCard.refresh();
+        }
+        if (weatherCard != null) {
+            weatherCard.invalidate();
+        }
+        if (photosCard != null) {
+            photosCard.invalidate();
         }
     }
 
@@ -70,13 +120,16 @@ public final class HomeWidgetStrip extends LinearLayout {
         calendarCard = new CalendarCard(context);
         photosCard = new PhotosCard(context);
         if (wide) {
+            int heightDp = Math.round(getResources().getDisplayMetrics().heightPixels
+                    / Ui.density(context));
+            int cardHeightDp = Math.max(152, Math.min(190, Math.round(heightDp * 0.236f)));
             LinearLayout row = new LinearLayout(context);
             row.setOrientation(HORIZONTAL);
             row.setGravity(Gravity.CENTER_VERTICAL);
-            addCard(row, clockCard, 0.95f, 190);
-            addCard(row, weatherCard, 1.85f, 190);
-            addCard(row, calendarCard, 1.05f, 190);
-            addCard(row, photosCard, 1.30f, 190);
+            addCard(row, clockCard, 0.95f, cardHeightDp);
+            addCard(row, weatherCard, 1.85f, cardHeightDp);
+            addCard(row, calendarCard, 1.05f, cardHeightDp);
+            addCard(row, photosCard, 1.30f, cardHeightDp);
             addView(row, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
         } else {
             LinearLayout row1 = new LinearLayout(context);
@@ -103,6 +156,20 @@ public final class HomeWidgetStrip extends LinearLayout {
         weather = updated;
         if (weatherCard != null) {
             weatherCard.setWeather(updated);
+        }
+    }
+
+    public void setCalendarEvents(List<CalendarRepository.Event> updated) {
+        events = updated == null ? new ArrayList<>() : new ArrayList<>(updated);
+        if (calendarCard != null) {
+            calendarCard.refresh();
+        }
+    }
+
+    public void setPhoto(Bitmap bitmap) {
+        photo = bitmap;
+        if (photosCard != null) {
+            photosCard.invalidate();
         }
     }
 
@@ -141,21 +208,69 @@ public final class HomeWidgetStrip extends LinearLayout {
 
     // ---------------------------------------------------------------- clock widget
 
-    private static final class ClockCard extends View {
+    private final class ClockCard extends View {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint textPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Handler handler = new Handler(Looper.getMainLooper());
+        private final Runnable ticker = new Runnable() {
+            @Override
+            public void run() {
+                refresh();
+                long delay = 1000L - (System.currentTimeMillis() % 1000L);
+                handler.postDelayed(this, Math.max(100L, delay));
+            }
+        };
+        private boolean ticking;
 
         ClockCard(Context context) {
             super(context);
             textPaint.setTextAlign(Paint.Align.CENTER);
             textPaint.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            setClickable(true);
+            setFocusable(true);
+            setOnClickListener(v -> host.clockCardTapped());
             refresh();
         }
 
         void refresh() {
             String time = new SimpleDateFormat("h:mm a", Locale.getDefault()).format(new Date());
-            setContentDescription("Clock, " + time);
+            setContentDescription("Clock, " + time + ". Open clock app.");
             invalidate();
+        }
+
+        @Override
+        protected void onAttachedToWindow() {
+            super.onAttachedToWindow();
+            startTicker();
+        }
+
+        @Override
+        protected void onDetachedFromWindow() {
+            stopTicker();
+            super.onDetachedFromWindow();
+        }
+
+        @Override
+        protected void onWindowVisibilityChanged(int visibility) {
+            super.onWindowVisibilityChanged(visibility);
+            if (visibility == VISIBLE) {
+                startTicker();
+            } else {
+                stopTicker();
+            }
+        }
+
+        private void startTicker() {
+            if (ticking) {
+                return;
+            }
+            ticking = true;
+            handler.postDelayed(ticker, 250L);
+        }
+
+        private void stopTicker() {
+            ticking = false;
+            handler.removeCallbacks(ticker);
         }
 
         @Override
@@ -167,34 +282,37 @@ public final class HomeWidgetStrip extends LinearLayout {
             }
             Context context = getContext();
             float radius = Ui.dp(context, 24);
-            drawRoundedCard(canvas, w, h, radius, 0xE8ECF2FC, 0x80FFFFFF, Math.max(1f, Ui.dp(context, 0.8f)));
+            int cardFill = dark ? 0xE61E2230 : 0xE8ECF2FC;
+            int cardStroke = dark ? 0x33FFFFFF : 0x80FFFFFF;
+            drawRoundedCard(canvas, w, h, radius, cardFill, cardStroke, Math.max(1f, Ui.dp(context, 0.8f)));
             float cx = w / 2f;
             float cy = h / 2f;
             float face = Math.min(w, h) * 0.43f;
             paint.setStyle(Paint.Style.FILL);
-            paint.setColor(0xFFF8FAFE);
+            paint.setColor(dark ? 0xFF2B3145 : 0xFFF8FAFE);
             canvas.drawCircle(cx, cy, face, paint);
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeWidth(Math.max(1.2f, face * 0.02f));
-            paint.setColor(0xFFBCC8DE);
+            paint.setColor(dark ? 0xFF4C587A : 0xFFBCC8DE);
             canvas.drawCircle(cx, cy, face, paint);
-            paint.setColor(0xFF121826);
             paint.setStrokeCap(Paint.Cap.ROUND);
+            int ink = dark ? 0xFFF3F6FF : 0xFF121826;
+            int softTick = dark ? 0xFF8290B2 : 0xFF9AA6BC;
             for (int i = 0; i < 60; i++) {
                 int save = canvas.save();
                 canvas.rotate(i * 6f, cx, cy);
                 if (i % 5 == 0) {
                     paint.setStrokeWidth(Math.max(1.4f, face * 0.028f));
-                    paint.setColor(0xFF121826);
+                    paint.setColor(ink);
                     canvas.drawLine(cx, cy - face * 0.93f, cx, cy - face * 0.82f, paint);
                 } else {
                     paint.setStrokeWidth(Math.max(1f, face * 0.012f));
-                    paint.setColor(0xFF9AA6BC);
+                    paint.setColor(softTick);
                     canvas.drawLine(cx, cy - face * 0.95f, cx, cy - face * 0.89f, paint);
                 }
                 canvas.restoreToCount(save);
             }
-            textPaint.setColor(0xFF121826);
+            textPaint.setColor(ink);
             textPaint.setTextSize(face * 0.22f);
             float numeralBase = -(textPaint.ascent() + textPaint.descent()) / 2f;
             for (int hour = 1; hour <= 12; hour++) {
@@ -209,24 +327,24 @@ public final class HomeWidgetStrip extends LinearLayout {
             float secondAngle = now.get(Calendar.SECOND) * 6f;
             int save = canvas.save();
             canvas.rotate(-hourAngle, cx, cy);
-            paint.setColor(0xFF121826);
+            paint.setColor(ink);
             paint.setStrokeWidth(Math.max(2.2f, face * 0.075f));
             canvas.drawLine(cx, cy, cx, cy - face * 0.45f, paint);
             canvas.restoreToCount(save);
             save = canvas.save();
             canvas.rotate(-minuteAngle, cx, cy);
-            paint.setColor(0xFF121826);
+            paint.setColor(ink);
             paint.setStrokeWidth(Math.max(1.8f, face * 0.052f));
             canvas.drawLine(cx, cy, cx, cy - face * 0.66f, paint);
             canvas.restoreToCount(save);
             save = canvas.save();
             canvas.rotate(-secondAngle, cx, cy);
-            paint.setColor(0xFFE53935);
+            paint.setColor(accent);
             paint.setStrokeWidth(Math.max(1.2f, face * 0.024f));
             canvas.drawLine(cx, cy + face * 0.12f, cx, cy - face * 0.72f, paint);
             canvas.restoreToCount(save);
             paint.setStyle(Paint.Style.FILL);
-            paint.setColor(0xFFE53935);
+            paint.setColor(accent);
             canvas.drawCircle(cx, cy, Math.max(2f, face * 0.055f), paint);
         }
     }
@@ -237,7 +355,6 @@ public final class HomeWidgetStrip extends LinearLayout {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint text = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF rect = new RectF();
-        private final Path cloud = new Path();
         private WeatherRepository.Weather data;
 
         WeatherCard(Context context, WeatherRepository.Weather initial) {
@@ -246,6 +363,7 @@ public final class HomeWidgetStrip extends LinearLayout {
             setClickable(true);
             setFocusable(true);
             text.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            setOnClickListener(v -> host.requestWeatherRefresh());
             updateDescription();
         }
 
@@ -261,23 +379,8 @@ public final class HomeWidgetStrip extends LinearLayout {
             } else {
                 setContentDescription("Weather in " + data.city + ", " + Math.round(data.temperatureC)
                         + " degrees, " + data.condition + ", high " + Math.round(data.highC)
-                        + ", low " + Math.round(data.lowC));
+                        + ", low " + Math.round(data.lowC) + ". Tap to update.");
             }
-        }
-
-        @Override
-        public boolean performClick() {
-            return super.performClick();
-        }
-
-        @Override
-        public boolean onTouchEvent(MotionEvent event) {
-            if (event.getActionMasked() == MotionEvent.ACTION_UP) {
-                performClick();
-                host.requestWeatherRefresh();
-                return true;
-            }
-            return super.onTouchEvent(event);
         }
 
         @Override
@@ -289,8 +392,14 @@ public final class HomeWidgetStrip extends LinearLayout {
             }
             Context context = getContext();
             float radius = Ui.dp(context, 24);
+            int topColor = Ui.mix(0xFF2E55D4, accent, 0.22f);
+            int bottomColor = Ui.mix(0xFF4A7CEF, Ui.lighten(accent, 0.15f), 0.22f);
+            if (dark) {
+                topColor = Ui.darken(topColor, 0.12f);
+                bottomColor = Ui.darken(bottomColor, 0.06f);
+            }
             paint.setShader(new LinearGradient(0, 0, w, h,
-                    new int[]{0xFF2E55D4, 0xFF4A7CEF}, null, Shader.TileMode.CLAMP));
+                    new int[]{topColor, bottomColor}, null, Shader.TileMode.CLAMP));
             rect.set(0, 0, w, h);
             canvas.drawRoundRect(rect, radius, radius, paint);
             paint.setShader(null);
@@ -301,16 +410,17 @@ public final class HomeWidgetStrip extends LinearLayout {
             canvas.drawRoundRect(rect, radius, radius, paint);
 
             float pad = Ui.dp(context, 14);
+            float scale = Math.min(1f, h / Ui.dp(context, 172f));
             text.setTextAlign(Paint.Align.LEFT);
             if (data == null) {
                 text.setColor(0xFFFFFFFF);
-                text.setTextSize(Ui.dp(context, 13f));
+                text.setTextSize(Ui.dp(context, 13f) * Math.max(0.85f, scale));
                 canvas.drawText("Weather", pad, pad + Ui.dp(context, 15), text);
-                text.setTextSize(Ui.dp(context, 30f));
-                canvas.drawText("--°", pad, pad + Ui.dp(context, 48), text);
+                text.setTextSize(Ui.dp(context, 30f) * Math.max(0.8f, scale));
+                canvas.drawText("--°", pad, pad + Ui.dp(context, 48) * Math.max(0.85f, scale), text);
                 text.setColor(0xCCFFFFFF);
                 text.setTextSize(Ui.dp(context, 11f));
-                canvas.drawText("Tap to update", pad, pad + Ui.dp(context, 66), text);
+                canvas.drawText("Tap to update", pad, pad + Ui.dp(context, 66) * Math.max(0.85f, scale), text);
                 drawWeatherGlyph(canvas, w - pad - Ui.dp(context, 18), pad + Ui.dp(context, 22),
                         Ui.dp(context, 18), 1);
                 return;
@@ -326,19 +436,19 @@ public final class HomeWidgetStrip extends LinearLayout {
             text.setColor(0xFFFFFFFF);
             canvas.drawText(TextUtils.ellipsize(city, new android.text.TextPaint(text), maxCityWidth,
                     TextUtils.TruncateAt.END).toString(), pad, pad + Ui.dp(context, 15), text);
-            text.setTextSize(Ui.dp(context, 31f));
+            text.setTextSize(Ui.dp(context, 31f) * Math.max(0.82f, scale));
             text.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
-            canvas.drawText(Math.round(data.temperatureC) + "°", pad, pad + Ui.dp(context, 49), text);
+            canvas.drawText(Math.round(data.temperatureC) + "°", pad, pad + Ui.dp(context, 49) * Math.max(0.85f, scale), text);
             text.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
             text.setColor(0xE6FFFFFF);
             text.setTextSize(Ui.dp(context, 11.5f));
             String condition = data.condition == null || data.condition.isEmpty() ? "Local Weather" : data.condition;
             canvas.drawText(TextUtils.ellipsize(condition, new android.text.TextPaint(text), maxCityWidth,
-                    TextUtils.TruncateAt.END).toString(), pad, pad + Ui.dp(context, 66), text);
+                    TextUtils.TruncateAt.END).toString(), pad, pad + Ui.dp(context, 66) * Math.max(0.85f, scale), text);
             text.setColor(0xCCFFFFFF);
             text.setTextSize(Ui.dp(context, 10.5f));
             canvas.drawText("H:" + Math.round(data.highC) + "° L:" + Math.round(data.lowC) + "°",
-                    pad, pad + Ui.dp(context, 82), text);
+                    pad, pad + Ui.dp(context, 82) * Math.max(0.85f, scale), text);
             drawWeatherGlyph(canvas, w - pad - Ui.dp(context, 20), pad + Ui.dp(context, 22),
                     Ui.dp(context, 19), data.code);
         }
@@ -396,20 +506,36 @@ public final class HomeWidgetStrip extends LinearLayout {
 
     // ---------------------------------------------------------------- calendar widget
 
-    private static final class CalendarCard extends View {
+    private final class CalendarCard extends View {
         private final Paint text = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint dot = new Paint(Paint.ANTI_ALIAS_FLAG);
 
         CalendarCard(Context context) {
             super(context);
+            setClickable(true);
+            setFocusable(true);
+            setOnClickListener(v -> host.calendarCardTapped());
             refresh();
         }
 
         void refresh() {
             Calendar now = Calendar.getInstance();
-            String weekday = new SimpleDateFormat("EEE", Locale.getDefault()).format(now.getTime()).replace(".", "");
             String full = new SimpleDateFormat("EEEE, MMMM d", Locale.getDefault()).format(now.getTime());
-            setContentDescription(full + ". No more events today.");
+            String summary;
+            if (!host.hasCalendarPermission()) {
+                summary = "Tap to show today's events";
+            } else if (events.isEmpty()) {
+                summary = "No more events today";
+            } else {
+                CalendarRepository.Event first = events.get(0);
+                summary = (first.allDay ? "All day" : formatTime(first.begin)) + ", " + first.title;
+            }
+            setContentDescription(full + ". " + summary + ". Open calendar.");
             invalidate();
+        }
+
+        private String formatTime(long millis) {
+            return new SimpleDateFormat("h:mm a", Locale.getDefault()).format(new Date(millis));
         }
 
         @Override
@@ -420,33 +546,66 @@ public final class HomeWidgetStrip extends LinearLayout {
                 return;
             }
             Context context = getContext();
-            drawRoundedCard(canvas, w, h, Ui.dp(context, 24), 0xEBF2F3F8, 0x80FFFFFF,
-                    Math.max(1f, Ui.dp(context, 0.8f)));
+            float radius = Ui.dp(context, 24);
+            int fill = dark ? 0xE61E2230 : 0xEBF2F3F8;
+            int stroke = dark ? 0x33FFFFFF : 0x80FFFFFF;
+            drawRoundedCard(canvas, w, h, radius, fill, stroke, Math.max(1f, Ui.dp(context, 0.8f)));
             Calendar now = Calendar.getInstance();
             float pad = Ui.dp(context, 15);
             text.setTextAlign(Paint.Align.LEFT);
             text.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-            text.setColor(0xFFE5332A);
+            text.setColor(accent);
             text.setTextSize(Ui.dp(context, 13.5f));
             String weekday = new SimpleDateFormat("EEE", Locale.getDefault()).format(now.getTime()).replace(".", "");
             canvas.drawText(weekday, pad, pad + Ui.dp(context, 14), text);
-            text.setColor(0xFF1B2230);
+            text.setColor(dark ? 0xFFF3F6FF : 0xFF1B2230);
             text.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
             text.setTextSize(Ui.dp(context, 45f));
             canvas.drawText(String.valueOf(now.get(Calendar.DAY_OF_MONTH)), pad, pad + Ui.dp(context, 60), text);
-            text.setColor(0xFF6A7282);
-            text.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
-            text.setTextSize(Ui.dp(context, 11f));
-            String note = "No more events today";
             float available = w - pad * 2;
-            float size = Ui.dp(context, 11f);
+            if (!host.hasCalendarPermission()) {
+                drawHint(canvas, "Tap to allow calendar", pad, h - pad - Ui.dp(context, 4), available);
+                return;
+            }
+            if (events.isEmpty()) {
+                drawHint(canvas, "No more events today", pad, h - pad - Ui.dp(context, 4), available);
+                return;
+            }
+            CalendarRepository.Event first = events.get(0);
+            text.setColor(dark ? 0xFFB3BACB : 0xFF6A7282);
+            text.setTextSize(Ui.dp(context, 10.5f));
+            String when = first.allDay ? "All day" : formatTime(first.begin);
+            if (events.size() > 1) {
+                when = when + " · +" + (events.size() - 1);
+            }
+            float whenBase = h - pad - Ui.dp(context, 21);
+            canvas.drawText(when, pad, whenBase, text);
+            text.setColor(dark ? 0xFFF3F6FF : 0xFF1B2230);
+            text.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            float titleSize = Ui.dp(context, 12.5f);
+            text.setTextSize(titleSize);
+            String title = first.title;
+            while (text.measureText(title) > available && titleSize > Ui.dp(context, 9)) {
+                titleSize -= 0.6f;
+                text.setTextSize(titleSize);
+            }
+            canvas.drawText(TextUtils.ellipsize(title, new android.text.TextPaint(text), Math.max(10, available),
+                    TextUtils.TruncateAt.END).toString(), pad, h - pad - Ui.dp(context, 4), text);
+            dot.setColor(accent);
+            canvas.drawCircle(w - pad - Ui.dp(context, 4), pad + Ui.dp(context, 10), Ui.dp(context, 3.6f), dot);
+        }
+
+        private void drawHint(Canvas canvas, String hint, float x, float baseline, float available) {
+            text.setColor(dark ? 0xFFB3BACB : 0xFF6A7282);
+            text.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
+            float size = Ui.dp(getContext(), 11f);
             text.setTextSize(size);
-            while (text.measureText(note) > available && size > Ui.dp(context, 8)) {
+            while (text.measureText(hint) > available && size > Ui.dp(getContext(), 8)) {
                 size -= 0.8f;
                 text.setTextSize(size);
             }
-            canvas.drawText(TextUtils.ellipsize(note, new android.text.TextPaint(text), Math.max(10, available),
-                    TextUtils.TruncateAt.END).toString(), pad, h - pad - Ui.dp(context, 4), text);
+            canvas.drawText(TextUtils.ellipsize(hint, new android.text.TextPaint(text), Math.max(10, available),
+                    TextUtils.TruncateAt.END).toString(), x, baseline, text);
         }
     }
 
@@ -454,29 +613,39 @@ public final class HomeWidgetStrip extends LinearLayout {
 
     private final class PhotosCard extends View {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint label = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Path clip = new Path();
         private final RectF rect = new RectF();
+        private final Rect src = new Rect();
+        private final Rect dst = new Rect();
 
         PhotosCard(Context context) {
             super(context);
             setClickable(true);
             setFocusable(true);
-            setContentDescription("Photos, change wallpaper");
-        }
-
-        @Override
-        public boolean performClick() {
-            return super.performClick();
-        }
-
-        @Override
-        public boolean onTouchEvent(MotionEvent event) {
-            if (event.getActionMasked() == MotionEvent.ACTION_UP) {
-                performClick();
+            setLongClickable(true);
+            setOnClickListener(v -> host.photosCardTapped());
+            setOnLongClickListener(v -> {
+                performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
                 host.openWallpaperPicker();
                 return true;
+            });
+            label.setColor(0xFFFFFFFF);
+            label.setTextSize(Ui.dp(context, 12f));
+            label.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            label.setShadowLayer(4f, 0f, 1.2f, 0xCC000000);
+            updateDescription();
+        }
+
+        void updateDescription() {
+            StringBuilder text = new StringBuilder("Photos");
+            if (!host.hasPhotosPermission()) {
+                text.append(", tap to allow access to your latest photo");
+            } else {
+                text.append(", tap to open gallery");
             }
-            return super.onTouchEvent(event);
+            text.append(". Long press to change wallpaper.");
+            setContentDescription(text.toString());
         }
 
         @Override
@@ -492,7 +661,34 @@ public final class HomeWidgetStrip extends LinearLayout {
             clip.addRoundRect(rect, radius, radius, Path.Direction.CW);
             int save = canvas.save();
             canvas.clipPath(clip);
-            host.drawCurrentWallpaper(canvas, w, h);
+            Bitmap bitmap = photo;
+            if (bitmap != null && !bitmap.isRecycled()) {
+                int bw = bitmap.getWidth();
+                int bh = bitmap.getHeight();
+                float viewAspect = w / h;
+                float bitmapAspect = bw / (float) bh;
+                int cw;
+                int ch;
+                if (bitmapAspect > viewAspect) {
+                    ch = bh;
+                    cw = Math.max(1, Math.round(bh * viewAspect));
+                } else {
+                    cw = bw;
+                    ch = Math.max(1, Math.round(bw / viewAspect));
+                }
+                int left = (bw - cw) / 2;
+                int top = (bh - ch) / 2;
+                src.set(left, top, left + cw, top + ch);
+                dst.set(0, 0, Math.round(w), Math.round(h));
+                canvas.drawBitmap(bitmap, src, dst, paint);
+            } else {
+                host.drawCurrentWallpaper(canvas, w, h);
+            }
+            paint.setShader(new LinearGradient(0, h * 0.62f, 0, h,
+                    new int[]{0x00000000, 0x8C000000}, null, Shader.TileMode.CLAMP));
+            canvas.drawRect(0, h * 0.62f, w, h, paint);
+            paint.setShader(null);
+            canvas.drawText("Photos", Ui.dp(getContext(), 13), h - Ui.dp(getContext(), 13), label);
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeWidth(Math.max(1f, Ui.dp(getContext(), 0.8f)));
             paint.setColor(0x55FFFFFF);

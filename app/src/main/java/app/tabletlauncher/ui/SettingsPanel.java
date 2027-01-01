@@ -45,6 +45,18 @@ public final class SettingsPanel extends PanelDialog {
         void onExportLayout();
 
         void onImportLayout();
+
+        void onAccentSelected(String accent);
+
+        void onShowHomeWidgetsChanged(boolean show);
+
+        void onHomeWidgetPage();
+
+        void onIconScaleChanged(float scale, boolean persist);
+
+        void onOpenControlCenter();
+
+        void onOpenAppSwitcher();
     }
 
     private final Prefs prefs;
@@ -81,6 +93,10 @@ public final class SettingsPanel extends PanelDialog {
         content.addView(PanelUi.sectionLabel(activity, "Appearance"));
         LinearLayout appearance = PanelUi.card(activity);
         appearance.addView(themeSelector());
+        appearance.addView(PanelUi.divider(activity));
+        appearance.addView(accentSelector());
+        appearance.addView(PanelUi.divider(activity));
+        appearance.addView(iconScaleRow());
         appearance.addView(PanelUi.divider(activity));
         appearance.addView(switchRow("Show time and date", "Understated status line on Home",
                 prefs.showClock(), value -> {
@@ -163,6 +179,12 @@ public final class SettingsPanel extends PanelDialog {
         // ---------------- Home
         content.addView(PanelUi.sectionLabel(activity, "Home"));
         LinearLayout home = PanelUi.card(activity);
+        home.addView(PanelUi.row(activity, "Control Center",
+                "Connectivity, brightness, flashlight and quick actions", listener::onOpenControlCenter));
+        home.addView(PanelUi.divider(activity));
+        home.addView(PanelUi.row(activity, "App switcher",
+                "Switch between or close recently opened apps", listener::onOpenAppSwitcher));
+        home.addView(PanelUi.divider(activity));
         home.addView(PanelUi.row(activity, "Add page", "Create an empty page for arranging apps",
                 listener::onAddPage));
         home.addView(PanelUi.divider(activity));
@@ -173,6 +195,14 @@ public final class SettingsPanel extends PanelDialog {
         // ---------------- Widgets
         content.addView(PanelUi.sectionLabel(activity, "Widgets"));
         LinearLayout widgets = PanelUi.card(activity);
+        widgets.addView(switchRow("Home widget row",
+                "Clock, weather, calendar and photos on one page only",
+                prefs.showHomeWidgets(), value -> listener.onShowHomeWidgetsChanged(value)));
+        widgets.addView(PanelUi.divider(activity));
+        int widgetPage = Math.min(prefs.homeWidgetPage(), 11);
+        widgets.addView(PanelUi.row(activity, "Home widget page",
+                "Page " + (widgetPage + 1), listener::onHomeWidgetPage));
+        widgets.addView(PanelUi.divider(activity));
         widgets.addView(PanelUi.row(activity, "Add widget", "Place an Android widget on the current page",
                 listener::onAddWidget));
         content.addView(widgets);
@@ -204,7 +234,7 @@ public final class SettingsPanel extends PanelDialog {
 
         // ---------------- About
         TextView about = Ui.text(activity,
-                "Stillwater Home " + versionName + " · Offline, no internet permission, no analytics or background services.",
+                "Stillwater Home " + versionName + " · Offline-first. Weather uses a cached HTTPS lookup; everything else stays on this tablet.",
                 12.5f, Ui.textSecondary(activity));
         about.setGravity(Gravity.CENTER);
         about.setPadding(Ui.dp(activity, 24), Ui.dp(activity, 12), Ui.dp(activity, 24), Ui.dp(activity, 12));
@@ -264,6 +294,83 @@ public final class SettingsPanel extends PanelDialog {
         }
         box.addView(options, optionsParams);
         return box;
+    }
+
+    private View accentSelector() {
+        LinearLayout box = new LinearLayout(activity);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(Ui.dp(activity, 16), Ui.dp(activity, 12), Ui.dp(activity, 16), Ui.dp(activity, 14));
+        box.addView(Ui.text(activity, "Accent color", 16f, Ui.textPrimary(activity)));
+        TextView sub = Ui.text(activity, "Follows the wallpaper or pick a color for controls and highlights",
+                12.5f, Ui.textSecondary(activity));
+        LinearLayout.LayoutParams subParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        subParams.topMargin = Ui.dp(activity, 3);
+        box.addView(sub, subParams);
+        LinearLayout swatches = new LinearLayout(activity);
+        swatches.setOrientation(LinearLayout.HORIZONTAL);
+        swatches.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        rowParams.topMargin = Ui.dp(activity, 12);
+        String current = prefs.accent();
+        for (String id : Ui.ACCENT_IDS) {
+            boolean selected = id.equals(current);
+            int fill;
+            if ("auto".equals(id)) {
+                String wallpaper = prefs.wallpaper();
+                fill = WallpaperRenderer.accentFor("custom".equals(wallpaper) ? WallpaperRenderer.DEFAULT : wallpaper);
+            } else {
+                fill = Ui.accentBase(id);
+            }
+            View swatch = new View(activity);
+            swatch.setBackground(Ui.roundedStroke(fill, Ui.dp(activity, 19),
+                    selected ? Math.max(2, Ui.dp(activity, 3f)) : Math.max(1, Ui.dp(activity, 0.8f)),
+                    selected ? Ui.textPrimary(activity) : 0x33FFFFFF));
+            swatch.setContentDescription(Ui.accentLabel(id) + (selected ? ", selected" : ""));
+            swatch.setClickable(true);
+            swatch.setFocusable(true);
+            swatch.setOnClickListener(v -> {
+                if (!id.equals(prefs.accent())) {
+                    listener.onAccentSelected(id);
+                    rebuild();
+                }
+            });
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(Ui.dp(activity, 38), Ui.dp(activity, 38));
+            params.rightMargin = Ui.dp(activity, 8);
+            swatches.addView(swatch, params);
+        }
+        box.addView(swatches, rowParams);
+        return box;
+    }
+
+    private View iconScaleRow() {
+        final TextView value = Ui.text(activity, Math.round(prefs.iconScale() * 100f) + "%", 13.5f,
+                Ui.textSecondary(activity));
+        SeekBar bar = new SeekBar(activity);
+        bar.setMax(30);
+        bar.setProgress(Math.round((prefs.iconScale() - 0.85f) * 100f));
+        bar.setContentDescription("Icon size");
+        bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                float scale = 0.85f + progress / 100f;
+                value.setText(Math.round(scale * 100f) + "%");
+                if (fromUser) {
+                    listener.onIconScaleChanged(scale, false);
+                }
+            }
+
+            @Override
+            public void onStartTrackingTouch(SeekBar seekBar) {
+            }
+
+            @Override
+            public void onStopTrackingTouch(SeekBar seekBar) {
+                listener.onIconScaleChanged(0.85f + seekBar.getProgress() / 100f, true);
+            }
+        });
+        return PanelUi.valueSliderRow(activity, "App icon size", bar, value);
     }
 
     private View switchRow(String title, String subtitle, boolean checked, SwitchCallback callback) {

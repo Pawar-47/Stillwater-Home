@@ -27,7 +27,8 @@ public final class WallpaperPanel extends PanelDialog {
     private boolean closed;
 
     public WallpaperPanel(Activity activity, String currentStyle, Bitmap customBitmap, Listener listener) {
-        super(activity, 560, 0.88f);
+        super(activity, 600, 0.88f);
+        setFillHeight(true);
         this.listener = listener;
         this.customBitmap = customBitmap;
         this.selected = WallpaperRenderer.isPreset(currentStyle) ? currentStyle : "custom";
@@ -39,6 +40,8 @@ public final class WallpaperPanel extends PanelDialog {
         LinearLayout header = PanelUi.header(activity, "Wallpaper", "Done", this::dismiss);
         body.addView(header);
 
+        android.widget.ScrollView scroll = new android.widget.ScrollView(activity);
+        scroll.setVerticalScrollBarEnabled(false);
         LinearLayout rows = new LinearLayout(activity);
         rows.setOrientation(LinearLayout.VERTICAL);
         rows.setPadding(Ui.dp(activity, 12), 0, Ui.dp(activity, 12), Ui.dp(activity, 4));
@@ -67,7 +70,11 @@ public final class WallpaperPanel extends PanelDialog {
             customRow.addView(spacer, spacerLp);
             rows.addView(customRow);
         }
-        body.addView(rows);
+        scroll.addView(rows, new android.widget.ScrollView.LayoutParams(
+                android.widget.ScrollView.LayoutParams.MATCH_PARENT,
+                android.widget.ScrollView.LayoutParams.WRAP_CONTENT));
+        body.addView(scroll, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
 
         View device = PanelUi.row(activity, "Choose from device…",
                 "Pick an image with Android's system picker", () -> {

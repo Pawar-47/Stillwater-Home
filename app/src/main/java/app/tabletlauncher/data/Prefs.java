@@ -24,6 +24,10 @@ public final class Prefs {
     private static final String KEY_DOCK_SCALE = "dock_scale";
     private static final String KEY_DOCK_OFFSET = "dock_offset_dp";
     private static final String KEY_SHOW_RECENTS = "show_recents";
+    private static final String KEY_ACCENT = "accent";
+    private static final String KEY_SHOW_HOME_WIDGETS = "show_home_widgets";
+    private static final String KEY_HOME_WIDGET_PAGE = "home_widget_page";
+    private static final String KEY_ICON_SCALE = "icon_scale";
 
     private final Context context;
     private final SharedPreferences preferences;
@@ -137,6 +141,45 @@ public final class Prefs {
         preferences.edit().putBoolean(KEY_SHOW_RECENTS, value).apply();
     }
 
+    public String accent() {
+        String value = preferences.getString(KEY_ACCENT, "auto");
+        for (String allowed : app.tabletlauncher.model.BackupCodec.ACCENTS) {
+            if (allowed.equals(value)) {
+                return value;
+            }
+        }
+        return "auto";
+    }
+
+    public void setAccent(String value) {
+        preferences.edit().putString(KEY_ACCENT, value == null ? "auto" : value).apply();
+    }
+
+    public boolean showHomeWidgets() {
+        return preferences.getBoolean(KEY_SHOW_HOME_WIDGETS, true);
+    }
+
+    public void setShowHomeWidgets(boolean value) {
+        preferences.edit().putBoolean(KEY_SHOW_HOME_WIDGETS, value).apply();
+    }
+
+    public int homeWidgetPage() {
+        return Math.max(0, Math.min(LauncherLayout.MAX_PAGES - 1, preferences.getInt(KEY_HOME_WIDGET_PAGE, 0)));
+    }
+
+    public void setHomeWidgetPage(int value) {
+        preferences.edit().putInt(KEY_HOME_WIDGET_PAGE,
+                Math.max(0, Math.min(LauncherLayout.MAX_PAGES - 1, value))).apply();
+    }
+
+    public float iconScale() {
+        return clamp(preferences.getFloat(KEY_ICON_SCALE, 1f), 0.85f, 1.15f);
+    }
+
+    public void setIconScale(float value) {
+        preferences.edit().putFloat(KEY_ICON_SCALE, clamp(value, 0.85f, 1.15f)).apply();
+    }
+
     public BackupCodec.Settings exportSettings() {
         BackupCodec.Settings settings = new BackupCodec.Settings();
         settings.theme = theme();
@@ -147,6 +190,10 @@ public final class Prefs {
         settings.dockScale = dockScale();
         settings.dockOffsetDp = dockOffsetDp();
         settings.showRecents = showRecents();
+        settings.accent = accent();
+        settings.showHomeWidgets = showHomeWidgets();
+        settings.homeWidgetPage = homeWidgetPage();
+        settings.iconScale = iconScale();
         return settings;
     }
 
@@ -160,6 +207,10 @@ public final class Prefs {
                 .putFloat(KEY_DOCK_SCALE, settings.dockScale)
                 .putInt(KEY_DOCK_OFFSET, settings.dockOffsetDp)
                 .putBoolean(KEY_SHOW_RECENTS, settings.showRecents)
+                .putString(KEY_ACCENT, settings.accent)
+                .putBoolean(KEY_SHOW_HOME_WIDGETS, settings.showHomeWidgets)
+                .putInt(KEY_HOME_WIDGET_PAGE, settings.homeWidgetPage)
+                .putFloat(KEY_ICON_SCALE, settings.iconScale)
                 .apply();
     }
 
