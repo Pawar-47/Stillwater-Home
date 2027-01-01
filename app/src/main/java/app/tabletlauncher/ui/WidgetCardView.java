@@ -52,6 +52,18 @@ public final class WidgetCardView extends FrameLayout {
         optionsParams.topMargin = Ui.dp(context, 2);
         optionsParams.rightMargin = Ui.dp(context, 2);
         addView(options, optionsParams);
+
+        setLongClickable(true);
+        setOnLongClickListener(v -> {
+            v.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
+            optionsListener.onWidgetOptions(widgetId);
+            return true;
+        });
+        hostView.setOnLongClickListener(v -> {
+            v.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
+            optionsListener.onWidgetOptions(widgetId);
+            return true;
+        });
     }
 
     public void updateSize(int widthPx, int heightPx) {

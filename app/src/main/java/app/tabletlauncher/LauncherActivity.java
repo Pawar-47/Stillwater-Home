@@ -1211,7 +1211,8 @@ public final class LauncherActivity extends Activity implements UiHost, AppLibra
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.VERTICAL);
         boolean hasContent = false;
-        if (prefs.showHomeWidgets() && layoutPage == effectiveHomeWidgetPage()) {
+        if (prefs.showHomeWidgets() && !prefs.homeWidgetCards().isEmpty()
+                && layoutPage == effectiveHomeWidgetPage()) {
             if (homeWidgetStrip.getParent() instanceof ViewGroup) {
                 ((ViewGroup) homeWidgetStrip.getParent()).removeView(homeWidgetStrip);
             }
@@ -1654,6 +1655,7 @@ public final class LauncherActivity extends Activity implements UiHost, AppLibra
     @Override
     public void openEmptyMenu(int page) {
         List<ActionSheet.Action> actions = new ArrayList<>();
+        actions.add(ActionSheet.Action.of("Home settings", this::openSettingsPanel));
         actions.add(ActionSheet.Action.of("Add page", () -> {
             int index = layout.addPage();
             if (index < 0) {
@@ -1664,8 +1666,12 @@ public final class LauncherActivity extends Activity implements UiHost, AppLibra
             rebuildHomeToPage(pagerPageForLayout(index));
         }));
         actions.add(ActionSheet.Action.of("Choose wallpaper", this::openWallpaperPanel));
-        actions.add(ActionSheet.Action.of("Home settings", this::openSettingsPanel));
         new ActionSheet(this, null, "Home", "Page " + (page + 1), actions).show();
+    }
+
+    @Override
+    public void openCustomizeMenu(int page) {
+        openSettingsPanel();
     }
 
     @Override
@@ -2188,6 +2194,15 @@ public final class LauncherActivity extends Activity implements UiHost, AppLibra
         }
     }
 
+    @Override
+    public void onLibrarySettings() {
+        if (libraryOverlay == null) {
+            return;
+        }
+        reopenSettingsAfterLibrary = true;
+        libraryOverlay.close();
+    }
+
     // ---------------------------------------------------------------- settings callbacks
 
     @Override
@@ -2275,6 +2290,97 @@ public final class LauncherActivity extends Activity implements UiHost, AppLibra
             settingsPanel = null;
         }
         openAppSwitcher();
+    }
+
+    @Override
+    public void onHomeWidgetCardToggled(String cardId, boolean enabled) {
+        Set<String> cards = new HashSet<>(prefs.homeWidgetCards());
+        if (enabled) {
+            cards.add(cardId);
+        } else {
+            cards.remove(cardId);
+        }
+        prefs.setHomeWidgetCards(cards);
+        applyHomeWidgetPreferences();
+    }
+
+    @Override
+    public void onHomeWidgetScaleChanged(float scale, boolean persist) {
+        if (persist) {
+            prefs.setHomeWidgetScale(scale);
+            applyHomeWidgetPreferences();
+        }
+    }
+
+    @Override
+    public void onShowLabelsChanged(boolean show) {
+        prefs.setShowLabels(show);
+        rebuildHomeToPage(savedCurrentPage);
+    }
+
+    @Override
+    public void onEditPages() {
+        if (settingsPanel != null) {
+            settingsPanel.dismissImmediately();
+            settingsPanel = null;
+        }
+        List<ActionSheet.Action> actions = new ArrayList<>();
+        int pageCount = layout.pageCount();
+        for (int p = 0; p < pageCount; p++) {
+            final int page = p;
+            if (p > 0) {
+                actions.add(ActionSheet.Action.of("Move Page " + (p + 1) + " left", () -> {
+                    if (layout.movePage(page, page - 1)) {
+                        persistLayout();
+                        savedCurrentPage = pagerPageForLayout(page - 1);
+                        rebuildHomeToPage(savedCurrentPage);
+                    }
+                }));
+            }
+            if (p < pageCount - 1) {
+                actions.add(ActionSheet.Action.of("Move Page " + (p + 1) + " right", () -> {
+                    if (layout.movePage(page, page + 1)) {
+                        persistLayout();
+                        savedCurrentPage = pagerPageForLayout(page + 1);
+                        rebuildHomeToPage(savedCurrentPage);
+                    }
+                }));
+            }
+            if (pageCount > 1) {
+                actions.add(ActionSheet.Action.destructive("Delete Page " + (p + 1), () -> {
+                    if (layout.removePage(page)) {
+                        persistLayout();
+                        savedCurrentPage = pagerPageForLayout(Math.min(page, layout.pageCount() - 1));
+                        rebuildHomeToPage(savedCurrentPage);
+                        toast("Page removed. Its apps are in the App Library.");
+                    }
+                }));
+            }
+        }
+        if (layout.pageCount() < LauncherLayout.MAX_PAGES) {
+            actions.add(ActionSheet.Action.of("Add new page", () -> {
+                int index = layout.addPage();
+                if (index >= 0) {
+                    persistLayout();
+                    savedCurrentPage = pagerPageForLayout(index);
+                    rebuildHomeToPage(savedCurrentPage);
+                }
+            }));
+        }
+        new ActionSheet(this, null, "Edit Pages",
+                layout.pageCount() + (layout.pageCount() == 1 ? " home page" : " home pages"), actions).show();
+    }
+
+    @Override
+    public void onOpenAppSearch() {
+        if (settingsPanel != null) {
+            settingsPanel.dismissImmediately();
+            settingsPanel = null;
+        }
+        openLibrary();
+        if (libraryOverlay != null) {
+            libraryOverlay.focusSearch();
+        }
     }
 
     @Override
@@ -2724,6 +2830,61 @@ public final class LauncherActivity extends Activity implements UiHost, AppLibra
     @Override
     public void requestWeatherRefresh() {
         refreshWeatherIfNeeded(true);
+    }
+
+    private void applyHomeWidgetPreferences() {
+        if (homeWidgetStrip != null) {
+            homeWidgetStrip.updateConfiguration();
+        }
+        rebuildHomeToPage(savedCurrentPage);
+    }
+
+    @Override
+    public void homeWidgetLongPressed(String cardId) {
+        if (cardId == null) {
+            return;
+        }
+        final String title;
+        if ("clock".equals(cardId)) {
+            title = "Clock widget";
+        } else if ("weather".equals(cardId)) {
+            title = "Weather widget";
+        } else if ("calendar".equals(cardId)) {
+            title = "Calendar widget";
+        } else if ("photos".equals(cardId)) {
+            title = "Photos widget";
+        } else {
+            return;
+        }
+        final String id = cardId;
+        final float currentScale = prefs.homeWidgetScale();
+        List<ActionSheet.Action> actions = new ArrayList<>();
+        if ("photos".equals(cardId)) {
+            actions.add(ActionSheet.Action.of("Change wallpaper", this::openWallpaperPanel));
+        }
+        if (currentScale > 0.8001f) {
+            actions.add(ActionSheet.Action.of("Make smaller", () -> {
+                prefs.setHomeWidgetScale(currentScale - 0.1f);
+                applyHomeWidgetPreferences();
+            }));
+        }
+        if (currentScale < 1.2999f) {
+            actions.add(ActionSheet.Action.of("Make larger", () -> {
+                prefs.setHomeWidgetScale(currentScale + 0.1f);
+                applyHomeWidgetPreferences();
+            }));
+        }
+        actions.add(ActionSheet.Action.of("Move widget row to page…", this::onHomeWidgetPage));
+        actions.add(ActionSheet.Action.of("Add or restore widgets", () -> openSettingsPanel()));
+        actions.add(ActionSheet.Action.destructive("Remove widget", () -> {
+            Set<String> cards = new HashSet<>(prefs.homeWidgetCards());
+            cards.remove(id);
+            prefs.setHomeWidgetCards(cards);
+            applyHomeWidgetPreferences();
+            toast("Widget removed. Add it again in Settings → Widgets.");
+        }));
+        new ActionSheet(this, null, title,
+                "Home widget · " + Math.round(currentScale * 100) + "% size", actions).show();
     }
 
     private boolean launchFirstInstalled(String... packages) {

@@ -57,6 +57,16 @@ public final class SettingsPanel extends PanelDialog {
         void onOpenControlCenter();
 
         void onOpenAppSwitcher();
+
+        void onHomeWidgetCardToggled(String cardId, boolean enabled);
+
+        void onHomeWidgetScaleChanged(float scale, boolean persist);
+
+        void onShowLabelsChanged(boolean show);
+
+        void onEditPages();
+
+        void onOpenAppSearch();
     }
 
     private final Prefs prefs;
@@ -102,6 +112,9 @@ public final class SettingsPanel extends PanelDialog {
                 prefs.showClock(), value -> {
                     listener.onShowClockChanged(value);
                 }));
+        appearance.addView(PanelUi.divider(activity));
+        appearance.addView(switchRow("Show app labels", "Hide names under icons for a large-icon look",
+                prefs.showLabels(), value -> listener.onShowLabelsChanged(value)));
         appearance.addView(PanelUi.divider(activity));
         appearance.addView(switchRow("Themed icons", "Original icons for supported apps when no icon pack is selected",
                 prefs.themedIcons(), value -> {
@@ -179,6 +192,9 @@ public final class SettingsPanel extends PanelDialog {
         // ---------------- Home
         content.addView(PanelUi.sectionLabel(activity, "Home"));
         LinearLayout home = PanelUi.card(activity);
+        home.addView(PanelUi.row(activity, "App Library and search",
+                "Open all apps with the Search Apps field focused", listener::onOpenAppSearch));
+        home.addView(PanelUi.divider(activity));
         home.addView(PanelUi.row(activity, "Control Center",
                 "Connectivity, brightness, flashlight and quick actions", listener::onOpenControlCenter));
         home.addView(PanelUi.divider(activity));
@@ -187,6 +203,9 @@ public final class SettingsPanel extends PanelDialog {
         home.addView(PanelUi.divider(activity));
         home.addView(PanelUi.row(activity, "Add page", "Create an empty page for arranging apps",
                 listener::onAddPage));
+        home.addView(PanelUi.divider(activity));
+        home.addView(PanelUi.row(activity, "Edit pages",
+                "Reorder, remove, or add home pages", listener::onEditPages));
         home.addView(PanelUi.divider(activity));
         home.addView(PanelUi.row(activity, "Reset home layout",
                 "Restores default pages, folders and dock apps", () -> confirmReset()));
@@ -198,6 +217,21 @@ public final class SettingsPanel extends PanelDialog {
         widgets.addView(switchRow("Home widget row",
                 "Clock, weather, calendar and photos on one page only",
                 prefs.showHomeWidgets(), value -> listener.onShowHomeWidgetsChanged(value)));
+        widgets.addView(PanelUi.divider(activity));
+        java.util.Set<String> enabledWidgets = prefs.homeWidgetCards();
+        widgets.addView(switchRow("Clock widget", "Live analog clock, tap to open the clock app",
+                enabledWidgets.contains("clock"), value -> listener.onHomeWidgetCardToggled("clock", value)));
+        widgets.addView(PanelUi.divider(activity));
+        widgets.addView(switchRow("Weather widget", "Cached local weather, tap to refresh",
+                enabledWidgets.contains("weather"), value -> listener.onHomeWidgetCardToggled("weather", value)));
+        widgets.addView(PanelUi.divider(activity));
+        widgets.addView(switchRow("Calendar widget", "Today's events when calendar access is allowed",
+                enabledWidgets.contains("calendar"), value -> listener.onHomeWidgetCardToggled("calendar", value)));
+        widgets.addView(PanelUi.divider(activity));
+        widgets.addView(switchRow("Photos widget", "Latest gallery photo or wallpaper preview",
+                enabledWidgets.contains("photos"), value -> listener.onHomeWidgetCardToggled("photos", value)));
+        widgets.addView(PanelUi.divider(activity));
+        widgets.addView(homeWidgetScaleRow());
         widgets.addView(PanelUi.divider(activity));
         int widgetPage = Math.min(prefs.homeWidgetPage(), 11);
         widgets.addView(PanelUi.row(activity, "Home widget page",
@@ -371,6 +405,35 @@ public final class SettingsPanel extends PanelDialog {
             }
         });
         return PanelUi.valueSliderRow(activity, "App icon size", bar, value);
+    }
+
+    private View homeWidgetScaleRow() {
+        final TextView value = Ui.text(activity, Math.round(prefs.homeWidgetScale() * 100f) + "%", 13.5f,
+                Ui.textSecondary(activity));
+        SeekBar bar = new SeekBar(activity);
+        bar.setMax(50);
+        bar.setProgress(Math.round((prefs.homeWidgetScale() - 0.8f) * 100f));
+        bar.setContentDescription("Home widget size");
+        bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                float scale = 0.8f + progress / 100f;
+                value.setText(Math.round(scale * 100f) + "%");
+                if (fromUser) {
+                    listener.onHomeWidgetScaleChanged(scale, false);
+                }
+            }
+
+            @Override
+            public void onStartTrackingTouch(SeekBar seekBar) {
+            }
+
+            @Override
+            public void onStopTrackingTouch(SeekBar seekBar) {
+                listener.onHomeWidgetScaleChanged(0.8f + seekBar.getProgress() / 100f, true);
+            }
+        });
+        return PanelUi.valueSliderRow(activity, "Home widget size", bar, value);
     }
 
     private View switchRow(String title, String subtitle, boolean checked, SwitchCallback callback) {

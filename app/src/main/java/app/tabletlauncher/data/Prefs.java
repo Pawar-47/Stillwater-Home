@@ -29,6 +29,10 @@ public final class Prefs {
     private static final String KEY_HOME_WIDGET_PAGE = "home_widget_page";
     private static final String KEY_ICON_SCALE = "icon_scale";
     private static final String KEY_KNOWN_APPS = "known_apps";
+    private static final String KEY_HOME_WIDGET_CARDS = "home_widget_cards";
+    private static final String KEY_HOME_WIDGET_SCALE = "home_widget_scale";
+    private static final String KEY_SHOW_LABELS = "show_labels";
+    public static final String[] HOME_WIDGET_IDS = {"clock", "weather", "calendar", "photos"};
 
     private final Context context;
     private final SharedPreferences preferences;
@@ -181,6 +185,58 @@ public final class Prefs {
         preferences.edit().putFloat(KEY_ICON_SCALE, clamp(value, 0.85f, 1.15f)).apply();
     }
 
+    /** Home widget cards enabled by the user; all four are enabled on first run. */
+    public java.util.Set<String> homeWidgetCards() {
+        java.util.Set<String> result = new java.util.HashSet<>();
+        if (!preferences.contains(KEY_HOME_WIDGET_CARDS)) {
+            for (String id : HOME_WIDGET_IDS) {
+                result.add(id);
+            }
+            return result;
+        }
+        String raw = preferences.getString(KEY_HOME_WIDGET_CARDS, "");
+        if (raw != null) {
+            for (String part : raw.split(",")) {
+                String id = part.trim();
+                for (String allowed : HOME_WIDGET_IDS) {
+                    if (allowed.equals(id)) {
+                        result.add(id);
+                    }
+                }
+            }
+        }
+        return result;
+    }
+
+    public void setHomeWidgetCards(java.util.Set<String> cards) {
+        StringBuilder builder = new StringBuilder();
+        for (String id : HOME_WIDGET_IDS) {
+            if (cards != null && cards.contains(id)) {
+                if (builder.length() > 0) {
+                    builder.append(',');
+                }
+                builder.append(id);
+            }
+        }
+        preferences.edit().putString(KEY_HOME_WIDGET_CARDS, builder.toString()).apply();
+    }
+
+    public float homeWidgetScale() {
+        return clamp(preferences.getFloat(KEY_HOME_WIDGET_SCALE, 1f), 0.8f, 1.3f);
+    }
+
+    public void setHomeWidgetScale(float value) {
+        preferences.edit().putFloat(KEY_HOME_WIDGET_SCALE, clamp(value, 0.8f, 1.3f)).apply();
+    }
+
+    public boolean showLabels() {
+        return preferences.getBoolean(KEY_SHOW_LABELS, true);
+    }
+
+    public void setShowLabels(boolean value) {
+        preferences.edit().putBoolean(KEY_SHOW_LABELS, value).apply();
+    }
+
     /** Previously discovered app keys, used to notice apps installed while the launcher was stopped. */
     public java.util.Set<String> knownApps() {
         java.util.Set<String> result = new java.util.HashSet<>();
@@ -224,6 +280,19 @@ public final class Prefs {
         settings.showHomeWidgets = showHomeWidgets();
         settings.homeWidgetPage = homeWidgetPage();
         settings.iconScale = iconScale();
+        settings.homeWidgetScale = homeWidgetScale();
+        StringBuilder widgetIds = new StringBuilder();
+        java.util.Set<String> cards = homeWidgetCards();
+        for (String id : HOME_WIDGET_IDS) {
+            if (cards.contains(id)) {
+                if (widgetIds.length() > 0) {
+                    widgetIds.append(',');
+                }
+                widgetIds.append(id);
+            }
+        }
+        settings.homeWidgetCards = widgetIds.toString();
+        settings.showLabels = showLabels();
         return settings;
     }
 
@@ -241,6 +310,9 @@ public final class Prefs {
                 .putBoolean(KEY_SHOW_HOME_WIDGETS, settings.showHomeWidgets)
                 .putInt(KEY_HOME_WIDGET_PAGE, settings.homeWidgetPage)
                 .putFloat(KEY_ICON_SCALE, settings.iconScale)
+                .putString(KEY_HOME_WIDGET_CARDS, settings.homeWidgetCards)
+                .putFloat(KEY_HOME_WIDGET_SCALE, settings.homeWidgetScale)
+                .putBoolean(KEY_SHOW_LABELS, settings.showLabels)
                 .apply();
     }
 

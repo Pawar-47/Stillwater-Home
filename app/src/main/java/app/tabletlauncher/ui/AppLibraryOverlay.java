@@ -52,6 +52,8 @@ public final class AppLibraryOverlay extends FrameLayout {
         void onLibraryAppTapped(AppEntry app, Mode mode);
 
         void onLibraryAppLongPressed(AppEntry app, Mode mode);
+
+        void onLibrarySettings();
     }
 
     private static final int COLOR_TEXT = 0xFFFFFFFF;
@@ -173,9 +175,29 @@ public final class AppLibraryOverlay extends FrameLayout {
             searchParams = new FrameLayout.LayoutParams(
                     FrameLayout.LayoutParams.MATCH_PARENT, Ui.dp(context, 50), Gravity.CENTER_VERTICAL);
             searchParams.leftMargin = Ui.dp(context, 8);
-            searchParams.rightMargin = Ui.dp(context, 52);
+            searchParams.rightMargin = Ui.dp(context, 98);
         }
         topBar.addView(searchBox, searchParams);
+
+        ImageView settings = new ImageView(context);
+        settings.setId(R.id.library_settings);
+        settings.setImageResource(R.drawable.ic_settings);
+        settings.setImageTintList(ColorStateList.valueOf(COLOR_TEXT));
+        settings.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+        settings.setPadding(Ui.dp(context, 10), Ui.dp(context, 10), Ui.dp(context, 10), Ui.dp(context, 10));
+        settings.setBackground(Ui.pressableTransparent(context, 21));
+        settings.setContentDescription("Launcher settings");
+        settings.setClickable(true);
+        settings.setFocusable(true);
+        settings.setOnClickListener(v -> {
+            if (listener != null) {
+                listener.onLibrarySettings();
+            }
+        });
+        FrameLayout.LayoutParams settingsParams = new FrameLayout.LayoutParams(
+                Ui.dp(context, 42), Ui.dp(context, 42), Gravity.END | Gravity.CENTER_VERTICAL);
+        settingsParams.rightMargin = Ui.dp(context, 46);
+        topBar.addView(settings, settingsParams);
 
         ImageView close = new ImageView(context);
         close.setId(R.id.library_close);

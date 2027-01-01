@@ -84,6 +84,10 @@ public final class AppTileView extends LinearLayout {
         }
     }
 
+    public void setLabelsVisible(boolean visible) {
+        labelView.setVisibility(visible ? VISIBLE : GONE);
+    }
+
     public void bindApp(AppEntry app, Drawable icon) {
         this.app = app;
         iconView.setImageDrawable(icon);

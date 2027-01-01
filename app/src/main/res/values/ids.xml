@@ -10,6 +10,7 @@
     <item name="library_search" type="id" />
     <item name="library_grid" type="id" />
     <item name="library_close" type="id" />
+    <item name="library_settings" type="id" />
     <item name="library_empty" type="id" />
     <item name="overlay_control_center" type="id" />
     <item name="overlay_app_switcher" type="id" />

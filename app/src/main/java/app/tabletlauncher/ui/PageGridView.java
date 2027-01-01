@@ -6,8 +6,11 @@ import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.RectF;
 import android.graphics.drawable.Drawable;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.SystemClock;
 import android.view.DragEvent;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewConfiguration;
 
@@ -34,6 +37,12 @@ public final class PageGridView extends android.view.ViewGroup {
     private int iconSize;
     private int gridTop;
     private int gridLeft;
+    private int scrollOffset;
+    private int maxScroll;
+    private float touchDownX;
+    private float touchDownY;
+    private float touchLastY;
+    private boolean touchMoved;
     private int touchSlop;
 
     private int highlightIndex = -1;
@@ -47,6 +56,18 @@ public final class PageGridView extends android.view.ViewGroup {
     private int edgeDirection;
     private long edgeStart;
     private boolean edgeTriggered;
+    private final Handler longPressHandler = new Handler(Looper.getMainLooper());
+    private boolean longPressFired;
+    private final Runnable longPressRunnable = new Runnable() {
+        @Override
+        public void run() {
+            if (host != null) {
+                longPressFired = true;
+                performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
+                host.openCustomizeMenu(pageIndex);
+            }
+        }
+    };
 
     public PageGridView(Context context) {
         super(context);
@@ -73,6 +94,8 @@ public final class PageGridView extends android.view.ViewGroup {
             items.addAll(newItems);
         }
         built = false;
+        scrollOffset = 0;
+        maxScroll = 0;
         removeAllViews();
         tiles.clear();
         requestLayout();
@@ -100,9 +123,11 @@ public final class PageGridView extends android.view.ViewGroup {
         removeAllViews();
         tiles.clear();
         Context context = getContext();
+        boolean labelsVisible = new Prefs(context).showLabels();
         for (int i = 0; i < items.size(); i++) {
             HomeItem item = items.get(i);
             AppTileView tile = new AppTileView(context, true);
+            tile.setLabelsVisible(labelsVisible);
             if (item.isApp()) {
                 AppEntry app = host.app(item.key);
                 if (app != null) {
@@ -197,35 +222,32 @@ public final class PageGridView extends android.view.ViewGroup {
         int widthDp = Math.round(width / density);
         columns = columnsForWidthDp(widthDp);
         cellWidth = Math.max(1, width / columns);
+        boolean labelsVisible = new Prefs(context).showLabels();
         int baseIcon = Ui.dp(context, widthDp >= 840 ? 86f : widthDp >= 600 ? 76f : 62f);
         float iconScale = new Prefs(context).iconScale();
-        int requestedIcon = Math.round(baseIcon * iconScale);
+        int requestedIcon = Math.round(baseIcon * iconScale * (labelsVisible ? 1f : 1.12f));
         iconSize = Math.min(requestedIcon, Math.max(Ui.dp(context, 44), Math.round(cellWidth * 0.52f)));
         int lineHeight = Math.round(13f * scaledDensity * 1.2f);
-        int labelArea = lineHeight * 2 + Ui.dp(context, 6) + Ui.dp(context, 10);
+        int labelArea = labelsVisible
+                ? lineHeight * 2 + Ui.dp(context, 6) + Ui.dp(context, 10)
+                : Ui.dp(context, 4);
         int normalCellHeight = iconSize + Ui.dp(context, 8) + labelArea;
         int rowsThatFit = Math.max(1, height / Math.max(1, normalCellHeight));
         boolean wideLandscape = width > height && widthDp >= 600;
         int designRows = wideLandscape ? 3 : 5;
-        int visibleRows = Math.min(rowsThatFit, designRows);
-        int neededRows = Math.max(1, (items.size() + columns - 1) / columns);
-        if (neededRows > visibleRows) {
-            if (neededRows <= rowsThatFit) {
-                visibleRows = neededRows;
-            } else {
-                visibleRows = neededRows;
-                int shrunkCell = Math.max(Ui.dp(context, 64), height / neededRows);
-                int shrunkIcon = Math.max(Ui.dp(context, 36), shrunkCell - labelArea - Ui.dp(context, 6));
-                iconSize = Math.min(iconSize, shrunkIcon);
-                normalCellHeight = Math.min(normalCellHeight, shrunkCell);
-            }
-        }
-        rows = Math.max(1, visibleRows);
+        rows = Math.max(1, (items.size() + columns - 1) / columns);
         cellHeight = normalCellHeight;
         capacity = columns * Math.min(Math.max(1, rowsThatFit), designRows);
         int gridHeight = rows * cellHeight;
         gridTop = Math.max(0, (height - gridHeight) / 2);
         gridLeft = 0;
+        maxScroll = Math.max(0, gridHeight - height);
+        if (scrollOffset > maxScroll) {
+            scrollOffset = maxScroll;
+        }
+        if (maxScroll <= 0) {
+            scrollOffset = 0;
+        }
 
         int exactWidth = MeasureSpec.makeMeasureSpec(cellWidth, MeasureSpec.EXACTLY);
         int exactHeight = MeasureSpec.makeMeasureSpec(cellHeight, MeasureSpec.EXACTLY);
@@ -241,12 +263,16 @@ public final class PageGridView extends android.view.ViewGroup {
 
     @Override
     protected void onLayout(boolean changed, int l, int t, int r, int b) {
+        layoutChildren();
+    }
+
+    private void layoutChildren() {
         for (int i = 0; i < getChildCount(); i++) {
             View child = getChildAt(i);
             int col = i % columns;
             int row = i / columns;
             int left = gridLeft + col * cellWidth;
-            int top = gridTop + row * cellHeight;
+            int top = gridTop - scrollOffset + row * cellHeight;
             child.layout(left, top, left + cellWidth, top + cellHeight);
         }
     }
@@ -263,8 +289,10 @@ public final class PageGridView extends android.view.ViewGroup {
 
     private void drawCellHighlight(Canvas canvas, int col, int row, boolean node) {
         float inset = Ui.dp(getContext(), 4);
-        highlightRect.set(gridLeft + col * cellWidth + inset, gridTop + row * cellHeight + inset,
-                gridLeft + (col + 1) * cellWidth - inset, gridTop + (row + 1) * cellHeight - inset);
+        highlightRect.set(gridLeft + col * cellWidth + inset,
+                gridTop - scrollOffset + row * cellHeight + inset,
+                gridLeft + (col + 1) * cellWidth - inset,
+                gridTop - scrollOffset + (row + 1) * cellHeight - inset);
         float radius = Ui.dp(getContext(), 22);
         highlightFill.setAlpha(node ? 0x40 : 0x28);
         canvas.drawRoundRect(highlightRect, radius, radius, highlightFill);
@@ -376,7 +404,7 @@ public final class PageGridView extends android.view.ViewGroup {
             return;
         }
         int col = Ui.clamp((int) (x / cellWidth), 0, columns - 1);
-        int row = Ui.clamp((int) ((y - gridTop) / cellHeight), 0, rows - 1);
+        int row = Ui.clamp((int) ((y - gridTop + scrollOffset) / cellHeight), 0, rows - 1);
         int raw = row * columns + col;
         int newIndex;
         boolean node = false;
@@ -415,6 +443,61 @@ public final class PageGridView extends android.view.ViewGroup {
         clearHighlight();
         resetEdge();
         return handled;
+    }
+
+    @Override
+    public boolean performClick() {
+        return super.performClick();
+    }
+
+    @Override
+    public boolean onTouchEvent(MotionEvent event) {
+        switch (event.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+                touchDownX = event.getX();
+                touchDownY = event.getY();
+                touchLastY = touchDownY;
+                touchMoved = false;
+                longPressFired = false;
+                longPressHandler.removeCallbacks(longPressRunnable);
+                longPressHandler.postDelayed(longPressRunnable, ViewConfiguration.getLongPressTimeout());
+                return true;
+            case MotionEvent.ACTION_MOVE:
+                float dy = event.getY() - touchDownY;
+                float dx = event.getX() - touchDownX;
+                if (!touchMoved && Math.hypot(dx, dy) > touchSlop) {
+                    longPressHandler.removeCallbacks(longPressRunnable);
+                    touchMoved = true;
+                }
+                if (touchMoved && maxScroll > 0 && Math.abs(dy) >= Math.abs(dx)) {
+                    float delta = touchLastY - event.getY();
+                    int target = Ui.clamp(Math.round(scrollOffset + delta), 0, maxScroll);
+                    if (target != scrollOffset) {
+                        scrollOffset = target;
+                        layoutChildren();
+                        invalidate();
+                    }
+                }
+                touchLastY = event.getY();
+                return true;
+            case MotionEvent.ACTION_UP:
+                longPressHandler.removeCallbacks(longPressRunnable);
+                if (!longPressFired && !touchMoved) {
+                    performClick();
+                }
+                return true;
+            case MotionEvent.ACTION_CANCEL:
+                longPressHandler.removeCallbacks(longPressRunnable);
+                return true;
+            default:
+                return true;
+        }
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        longPressHandler.removeCallbacks(longPressRunnable);
+        super.onDetachedFromWindow();
     }
 
     public static int columnsForWidthDp(int widthDp) {

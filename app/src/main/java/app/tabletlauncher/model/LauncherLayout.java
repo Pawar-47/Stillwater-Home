@@ -172,6 +172,43 @@ public final class LauncherLayout {
         return pages.size() - 1;
     }
 
+    /** Reorders a home page and keeps Android widgets attached to the page they were on. */
+    public boolean movePage(int from, int to) {
+        if (from < 0 || from >= pages.size() || to < 0 || to >= pages.size() || from == to) {
+            return false;
+        }
+        List<HomeItem> moved = pages.remove(from);
+        pages.add(to, moved);
+        for (int i = 0; i < widgets.size(); i++) {
+            WidgetItem item = widgets.get(i);
+            int p = item.page;
+            int updated;
+            if (p == from) {
+                updated = to;
+            } else if (from < to && p > from && p <= to) {
+                updated = p - 1;
+            } else if (from > to && p >= to && p < from) {
+                updated = p + 1;
+            } else {
+                updated = p;
+            }
+            if (updated != p) {
+                widgets.set(i, item.withPage(updated));
+            }
+        }
+        return true;
+    }
+
+    /** Removes a home page (its apps stay installed and remain available in the App Library). */
+    public boolean removePage(int index) {
+        if (pages.size() <= 1 || index < 0 || index >= pages.size()) {
+            return false;
+        }
+        pages.remove(index);
+        shiftWidgetsAfterPageRemoved(index);
+        return true;
+    }
+
     public boolean addAppToPage(String appKey, int pageIndex, int insertIndex) {
         if (appKey == null || appKey.isEmpty() || isAppOnHome(appKey)) {
             return false;

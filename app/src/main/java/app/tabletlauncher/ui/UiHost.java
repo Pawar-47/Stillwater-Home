@@ -37,6 +37,8 @@ public interface UiHost {
 
     void openEmptyMenu(int page);
 
+    void openCustomizeMenu(int page);
+
     void openLibrary();
 
     void openSettings();

@@ -40,6 +40,9 @@ public final class BackupCodec {
         public boolean showHomeWidgets = true;
         public int homeWidgetPage = 0;
         public float iconScale = 1f;
+        public String homeWidgetCards = "clock,weather,calendar,photos";
+        public float homeWidgetScale = 1f;
+        public boolean showLabels = true;
 
         public JSONObject toJson() {
             JSONObject object = new JSONObject();
@@ -56,6 +59,9 @@ public final class BackupCodec {
                 object.put("showHomeWidgets", showHomeWidgets);
                 object.put("homeWidgetPage", homeWidgetPage);
                 object.put("iconScale", Math.round(iconScale * 100f) / 100f);
+                object.put("homeWidgetCards", homeWidgetCards);
+                object.put("homeWidgetScale", Math.round(homeWidgetScale * 100f) / 100f);
+                object.put("showLabels", showLabels);
             } catch (JSONException ignored) {
                 // Values are primitives and strings.
             }
@@ -111,6 +117,34 @@ public final class BackupCodec {
                 iconScale = 1.0;
             }
             settings.iconScale = (float) Math.max(0.85, Math.min(1.15, iconScale));
+            String cardsRaw = object.optString("homeWidgetCards", "clock,weather,calendar,photos");
+            Set<String> allowedCards = new HashSet<>();
+            for (String allowed : new String[]{"clock", "weather", "calendar", "photos"}) {
+                allowedCards.add(allowed);
+            }
+            Set<String> parsedCards = new HashSet<>();
+            for (String part : cardsRaw.split(",")) {
+                String id = part.trim();
+                if (allowedCards.contains(id)) {
+                    parsedCards.add(id);
+                }
+            }
+            StringBuilder cardsBuilder = new StringBuilder();
+            for (String id : new String[]{"clock", "weather", "calendar", "photos"}) {
+                if (parsedCards.contains(id)) {
+                    if (cardsBuilder.length() > 0) {
+                        cardsBuilder.append(',');
+                    }
+                    cardsBuilder.append(id);
+                }
+            }
+            settings.homeWidgetCards = cardsBuilder.toString();
+            double widgetScale = object.optDouble("homeWidgetScale", 1.0);
+            if (Double.isNaN(widgetScale)) {
+                widgetScale = 1.0;
+            }
+            settings.homeWidgetScale = (float) Math.max(0.8, Math.min(1.3, widgetScale));
+            settings.showLabels = object.optBoolean("showLabels", true);
             return settings;
         }
     }
