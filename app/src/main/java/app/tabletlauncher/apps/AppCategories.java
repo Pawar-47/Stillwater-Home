@@ -6,22 +6,21 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
-/** Local, offline heuristic categories used by the grouped App Library. */
+/** Local, offline heuristic categories used by the reference-style grouped App Library. */
 public final class AppCategories {
     public static final String ALL = "All";
-    public static final String COMMUNICATION = "Communication";
-    public static final String ENTERTAINMENT = "Entertainment";
-    public static final String TOOLS = "Tools";
-    public static final String GOOGLE = "Google";
-    public static final String SOCIAL = "Social";
+    public static final String SUGGESTIONS = "Suggestions";
     public static final String PRODUCTIVITY = "Productivity";
+    public static final String CREATIVITY = "Creativity";
+    public static final String ENTERTAINMENT = "Entertainment";
+    public static final String SOCIAL = "Social";
+    public static final String UTILITIES = "Utilities";
     public static final String GAMES = "Games";
-    public static final String MEDIA = "Media";
-    public static final String OTHERS = "Others";
+    public static final String OTHER = "Other";
 
+    /** Card order in the App Library (Suggestions is added first by the overlay). */
     public static final String[] ORDER = {
-            COMMUNICATION, ENTERTAINMENT, TOOLS, GOOGLE, SOCIAL,
-            PRODUCTIVITY, GAMES, MEDIA, OTHERS
+            PRODUCTIVITY, CREATIVITY, ENTERTAINMENT, SOCIAL, UTILITIES, GAMES, OTHER
     };
 
     private AppCategories() {
@@ -34,60 +33,68 @@ public final class AppCategories {
     public static String categoryFor(String packageName, String label) {
         String pkg = packageName == null ? "" : packageName.toLowerCase(Locale.ROOT);
         String title = AppEntry.normalize(label == null ? "" : label);
+
+        // Games.
         if (pkg.equals("com.google.android.play.games")
                 || containsAny(pkg, "game", "flipdiving", "flip.diving", "minecraft", "roblox",
-                "supercell", "pubg", "amongus", "chess", "solitaire", "sudoku")
+                "supercell", "pubg", "amongus", "chess", "solitaire", "sudoku", "miniclip")
                 || containsAny(title, "game", "diving", "chess", "solitaire", "sudoku",
                 "puzzle", "minecraft", "roblox")) {
             return GAMES;
         }
-        if (pkg.equals("com.android.vending")) {
-            return ENTERTAINMENT;
+
+        // Social / messaging networks.
+        if (containsAny(pkg, "facebook", "instagram", "twitter", "x.android", "snapchat", "reddit",
+                "linkedin", "pinterest", "musically", "trill", "threads", "tumblr", "mastodon", "bluesky",
+                "whatsapp", "telegram", "signal", "discord", "slack", "messenger", "viber", "line.android",
+                "zoom", "meetings", "teams")
+                || containsAny(title, "facebook", "instagram", "twitter", "snapchat", "reddit",
+                "linkedin", "tiktok", "threads", "whatsapp", "telegram", "signal", "discord", "slack",
+                "messenger", "zoom")) {
+            return SOCIAL;
         }
-        if (containsAny(pkg, "dialer", "phone", "messag", "mms", "contacts", "mail", "gmail",
-                "outlook", "proton", "thunderbird", "fsck.k9", "whatsapp", "telegram", "signal",
-                "discord", "slack", "zoom", "meetings", "teams", "messenger", "viber", "line.android")
-                || containsAny(title, "phone", "messag", "contact", "mail", "whatsapp", "telegram",
-                "signal", "slack", "discord", "zoom", "messenger")) {
-            return COMMUNICATION;
+
+        // Creativity: camera, photos, gallery, recording, drawing.
+        if (containsAny(pkg, "camera", "gallery", "glimpse", "photos", "recorder", "soundrecorder",
+                "screenrecord", "scanner", "sketch", "paint", "photo", "video.editor", "inshot", "canva", "capcut")
+                || containsAny(title, "camera", "gallery", "photo", "recorder", "sketch", "drawing",
+                "design", "canva", "editor")) {
+            return CREATIVITY;
         }
+
+        // Entertainment: video, music, podcasts, radio.
         if (containsAny(pkg, "youtube", "netflix", "spotify", "music", "eleven", "twelve", "video",
                 "vlc", "twitch", "newpipe", "libretube", "podcast", "antenna", "radio", "fmradio",
                 "disney", "prime.video", "hbo.", "soundcloud", "deezer", "tunein")
-                || containsAny(title, "youtube", "netflix", "music", "spotify", "video", "podcast", "radio")) {
+                || containsAny(title, "youtube", "netflix", "music", "spotify", "video", "podcast",
+                "radio", "cinema", "tv")) {
             return ENTERTAINMENT;
         }
-        if (containsAny(pkg, "facebook", "instagram", "twitter", "x.android", "snapchat", "reddit",
-                "linkedin", "pinterest", "musically", "trill", "threads", "tumblr", "mastodon", "bluesky")
-                || containsAny(title, "facebook", "instagram", "twitter", "snapchat", "reddit",
-                "linkedin", "tiktok", "threads")) {
-            return SOCIAL;
-        }
-        if (containsAny(pkg, "camera", "gallery", "glimpse", "photos", "recorder", "soundrecorder",
-                "screenrecord", "scanner")
-                || containsAny(title, "camera", "gallery", "photo", "recorder")) {
-            return MEDIA;
-        }
-        if (pkg.startsWith("com.google.") || pkg.startsWith("com.android.chrome")
-                || pkg.startsWith("org.chromium.chrome")
-                || containsAny(title, "google", "chrome")) {
-            return GOOGLE;
-        }
-        if (containsAny(pkg, "notepad", "notes", "keep", "docs", "sheets", "slides", "notion",
-                "calendar", "etar", "trello", "todo", "office", "word", "excel", "powerpoint",
-                "evernote", "obsidian")
-                || containsAny(title, "note", "calendar", "docs", "office", "chatgpt", "productivity")) {
+
+        // Productivity: files, notes, calendar, documents, mail, drives.
+        if (containsAny(pkg, "documentsui", "fileexplorer", "nextapp.fx", "notepad", "notes", "keep",
+                "docs", "sheets", "slides", "notion", "calendar", "etar", "trello", "todo", "office",
+                "word", "excel", "powerpoint", "evernote", "obsidian", "reminder", "mail", "gmail",
+                "outlook", "proton", "thunderbird", "fsck.k9", "skydrive", "dropbox", "box.android",
+                "nextcloud", "drive")
+                || containsAny(title, "note", "calendar", "docs", "office", "reminder", "mail",
+                "drive", "files", "file", "productivity", "slack")) {
             return PRODUCTIVITY;
         }
-        if (containsAny(pkg, "settings", "documentsui", "files", "fileexplorer", "nextapp.fx",
-                "calculator", "deskclock", "clock", "traceur", "updater", "seedvault", "stk",
-                "terminal", "termux", "keyboard", "print", "bips", "weather", "wallpaper", "backup",
-                "browser", "jelly", "firefox", "mozilla", "brave", "opera", "vivaldi", "duckduckgo")
-                || containsAny(title, "setting", "calculator", "clock", "file", "terminal",
-                "weather", "tool")) {
-            return TOOLS;
+
+        // Utilities: settings, clock, calculator, maps, phone basics, system tools.
+        if (containsAny(pkg, "settings", "deskclock", "clock", "calculator", "weather", "maps",
+                "osmand", "organicmaps", "mapswithme", "yandexmaps", "mapbox", "terminal", "termux",
+                "traceur", "updater", "seedvault", "stk", "keyboard", "print", "bips", "wallpaper",
+                "backup", "dialer", "phone", "messag", "mms", "contacts", "telecom", "files", "browser",
+                "jelly", "chrome", "firefox", "mozilla", "brave", "opera", "vivaldi", "duckduckgo")
+                || containsAny(title, "setting", "calculator", "clock", "file", "terminal", "weather",
+                "maps", "phone", "messag", "contact", "browser", "chrome", "google", "tool")) {
+            return UTILITIES;
         }
-        return OTHERS;
+
+        // Store, search, AI assistants, books and everything else.
+        return OTHER;
     }
 
     /** Groups installed apps in the reference category order, keeping alphabetical order inside. */
@@ -100,7 +107,7 @@ public final class AppCategories {
             for (AppEntry app : apps) {
                 String category = categoryFor(app);
                 if (!byCategory.containsKey(category)) {
-                    category = OTHERS;
+                    category = OTHER;
                 }
                 byCategory.get(category).add(app);
             }

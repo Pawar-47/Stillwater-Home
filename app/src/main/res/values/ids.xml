@@ -1,5 +1,6 @@
 <resources>
     <item name="home_root" type="id" />
+    <item name="home_widget_strip" type="id" />
     <item name="home_pager" type="id" />
     <item name="page_indicator" type="id" />
     <item name="dock" type="id" />

@@ -196,8 +196,8 @@ public final class PageGridView extends android.view.ViewGroup {
         int widthDp = Math.round(width / density);
         columns = columnsForWidthDp(widthDp);
         cellWidth = Math.max(1, width / columns);
-        int requestedIcon = Ui.dp(context, widthDp >= 840 ? 74f : widthDp >= 600 ? 66f : 58f);
-        iconSize = Math.min(requestedIcon, Math.max(Ui.dp(context, 44), Math.round(cellWidth * 0.48f)));
+        int requestedIcon = Ui.dp(context, widthDp >= 840 ? 86f : widthDp >= 600 ? 76f : 62f);
+        iconSize = Math.min(requestedIcon, Math.max(Ui.dp(context, 44), Math.round(cellWidth * 0.52f)));
         int lineHeight = Math.round(13f * scaledDensity * 1.2f);
         int labelArea = lineHeight * 2 + Ui.dp(context, 6) + Ui.dp(context, 10);
         int normalCellHeight = iconSize + Ui.dp(context, 8) + labelArea;
@@ -221,7 +221,7 @@ public final class PageGridView extends android.view.ViewGroup {
         cellHeight = normalCellHeight;
         capacity = columns * Math.min(Math.max(1, rowsThatFit), designRows);
         int gridHeight = rows * cellHeight;
-        gridTop = Math.max(0, Math.min(height - gridHeight, Ui.dp(context, 2)));
+        gridTop = Math.max(0, (height - gridHeight) / 2);
         gridLeft = 0;
 
         int exactWidth = MeasureSpec.makeMeasureSpec(cellWidth, MeasureSpec.EXACTLY);

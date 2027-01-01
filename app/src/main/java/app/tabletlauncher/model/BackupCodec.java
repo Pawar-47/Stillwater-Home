@@ -12,7 +12,7 @@ import java.util.Set;
 public final class BackupCodec {
     public static final String FORMAT = "stillwater-home-backup";
     public static final int VERSION = 1;
-    public static final String[] PRESET_WALLPAPERS = {"lake_dusk", "alpine_dawn", "mist_valley", "quiet_night"};
+    public static final String[] PRESET_WALLPAPERS = {"aurora", "lake_dusk", "alpine_dawn", "mist_valley", "quiet_night"};
 
     public static final class BackupException extends Exception {
         public BackupException(String message) {
@@ -22,7 +22,7 @@ public final class BackupCodec {
 
     public static final class Settings {
         public String theme = "auto";
-        public String wallpaper = "lake_dusk";
+        public String wallpaper = "aurora";
         public boolean showClock = true;
         public boolean themedIcons = true;
         public String iconMode = "auto";
@@ -56,7 +56,7 @@ public final class BackupCodec {
             if ("auto".equals(theme) || "light".equals(theme) || "dark".equals(theme)) {
                 settings.theme = theme;
             }
-            String wallpaper = object.optString("wallpaper", "lake_dusk");
+            String wallpaper = object.optString("wallpaper", "aurora");
             for (String preset : PRESET_WALLPAPERS) {
                 if (preset.equals(wallpaper)) {
                     settings.wallpaper = preset;

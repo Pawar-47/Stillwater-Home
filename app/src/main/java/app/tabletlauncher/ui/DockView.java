@@ -91,15 +91,15 @@ public final class DockView extends LinearLayout {
         Context context = getContext();
         int count = Math.max(1, favorites.size());
         float clampedScale = Math.max(0.8f, Math.min(1.2f, scale));
-        int baseIcon = Math.round(Ui.dp(context, 64) * clampedScale);
-        int dividerSpace = Ui.dp(context, 19);
-        int library = Math.round(baseIcon * 0.92f);
+        int baseIcon = Math.round(Ui.dp(context, 68) * clampedScale);
+        int dividerSpace = Ui.dp(context, 20);
+        int library = Math.round(baseIcon * 0.90f);
         int fixed = paddingH * 2 + dividerSpace + library + Ui.dp(context, 8);
         int recentCount = recentKeys == null ? 0 : Math.min(2, recentKeys.size());
         if (recentCount > 0) {
             fixed += dividerSpace + recentCount * Ui.dp(context, 58);
         }
-        int maxSlot = baseIcon + Ui.dp(context, 26);
+        int maxSlot = baseIcon + Ui.dp(context, 28);
         int slot = Math.max(Ui.dp(context, 40), (availableWidth - fixed) / count);
         slot = Math.min(slot, maxSlot);
         iconSize = Math.min(baseIcon, Math.max(Ui.dp(context, 38), slot - Ui.dp(context, 12)));

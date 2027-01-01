@@ -21,7 +21,6 @@ import android.widget.BaseAdapter;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.GridView;
-import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -40,8 +39,9 @@ import app.tabletlauncher.apps.AppEntry;
 import app.tabletlauncher.icons.IconLoader;
 
 /**
- * Full-screen frosted App Library in the reference style: search pill, category chips,
- * grouped category cards, category pages and an alphabetical A-Z scrubber.
+ * Frosted App Library matching the reference: centered search pill, 4-column grouped category
+ * cards (Suggestions, Productivity, Creativity, Entertainment, Social, Utilities, Games, Other),
+ * category pages with an alphabetical recycled grid and an A-Z scrubber.
  */
 public final class AppLibraryOverlay extends FrameLayout {
     public enum Mode { BROWSE, PICK_FOLDER, PICK_DOCK }
@@ -55,18 +55,18 @@ public final class AppLibraryOverlay extends FrameLayout {
     }
 
     private static final int COLOR_TEXT = 0xFFFFFFFF;
-    private static final int COLOR_TEXT_SECONDARY = 0xBFFFFFFF;
-    private static final int COLOR_GLASS = 0x24FFFFFF;
-    private static final int COLOR_GLASS_BORDER = 0x3DFFFFFF;
-    private static final int COLOR_CHIP = 0x26FFFFFF;
-    private static final int COLOR_ACCENT = 0xFF3B82F6;
+    private static final int COLOR_TEXT_SECONDARY = 0xC8FFFFFF;
+    private static final int COLOR_GLASS = 0x30FFFFFF;
+    private static final int COLOR_GLASS_BORDER = 0x4DFFFFFF;
 
     private final IconLoader icons;
     private final Listener listener;
     private final Mode mode;
     private final List<AppEntry> allApps = new ArrayList<>();
     private final List<AppEntry> gridApps = new ArrayList<>();
+    private final List<AppEntry> suggestionApps = new ArrayList<>();
     private final Map<String, List<AppEntry>> groups = new LinkedHashMap<>();
+    private final Map<String, List<AppEntry>> cardGroups = new LinkedHashMap<>();
     private final Map<String, View> cardViews = new HashMap<>();
 
     private final LinearLayout panel;
@@ -77,8 +77,6 @@ public final class AppLibraryOverlay extends FrameLayout {
     private final TextView emptySubtitle;
     private final LinearLayout categoryHeaderRow;
     private final TextView categoryTitle;
-    private final HorizontalScrollView chipsScroll;
-    private final LinearLayout chipsRow;
     private final ScrollView cardsScroll;
     private final LinearLayout cardsContainer;
     private final FrameLayout contentArea;
@@ -87,9 +85,9 @@ public final class AppLibraryOverlay extends FrameLayout {
     private final int iconSize;
     private final int cardColumns;
     private final int denseColumns;
+    private final int panelWidthPx;
 
     private String query = "";
-    private String selectedChip = AppCategories.ALL;
     private String openCategory;
     private boolean closing;
 
@@ -101,14 +99,15 @@ public final class AppLibraryOverlay extends FrameLayout {
         this.mode = mode;
         setClickable(true);
         setFocusable(true);
-        setBackgroundColor(0x66000000);
+        setBackgroundColor(0x55000000);
         setOnClickListener(v -> close());
         allApps.addAll(apps);
 
         float density = Ui.density(context);
         int widthDp = Math.round(context.getResources().getDisplayMetrics().widthPixels / density);
         int panelWidthDp = Math.max(320, widthDp - 32);
-        cardColumns = panelWidthDp >= 1000 ? 3 : panelWidthDp >= 640 ? 2 : 1;
+        panelWidthPx = Math.round(panelWidthDp * density);
+        cardColumns = panelWidthDp >= 900 ? 4 : panelWidthDp >= 640 ? 3 : panelWidthDp >= 420 ? 2 : 1;
         denseColumns = panelWidthDp >= 1000 ? 7 : panelWidthDp >= 800 ? 6 : panelWidthDp >= 560 ? 5 : 4;
         iconSize = Ui.dp(context, panelWidthDp >= 840 ? 58f : 52f);
 
@@ -118,32 +117,35 @@ public final class AppLibraryOverlay extends FrameLayout {
         panel.setElevation(Ui.dp(context, 16));
         DockBackgroundDrawable background = new DockBackgroundDrawable();
         background.setSwatch(swatch);
-        background.setAppearance(0xD92A3059, 0x38FFFFFF, Ui.dp(context, 30), Math.max(1f, density));
+        background.setAppearance(0x99262B58, 0x45FFFFFF, Ui.dp(context, 32), Math.max(1f, density));
         panel.setBackground(background);
-        panel.setPadding(Ui.dp(context, 20), Ui.dp(context, 8), Ui.dp(context, 16), Ui.dp(context, 8));
+        panel.setPadding(Ui.dp(context, 20), Ui.dp(context, 8), Ui.dp(context, 16), Ui.dp(context, 10));
         addView(panel, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
 
-        // Search pill + close control (reference top bar).
-        LinearLayout topRow = new LinearLayout(context);
-        topRow.setOrientation(LinearLayout.HORIZONTAL);
-        topRow.setGravity(Gravity.CENTER_VERTICAL);
-        topRow.setPadding(0, Ui.dp(context, 4), 0, Ui.dp(context, 6));
+        // Top bar: centered translucent search pill + subtle close control.
+        FrameLayout topBar = new FrameLayout(context);
+        LinearLayout.LayoutParams topBarParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(context, 54));
+        topBarParams.topMargin = Ui.dp(context, 4);
+        topBarParams.bottomMargin = Ui.dp(context, 6);
+        panel.addView(topBar, topBarParams);
+
         LinearLayout searchBox = new LinearLayout(context);
         searchBox.setOrientation(LinearLayout.HORIZONTAL);
         searchBox.setGravity(Gravity.CENTER_VERTICAL);
-        searchBox.setBackground(Ui.roundedStroke(0x4D060A1C, Ui.dp(context, 25),
-                Math.max(1, Ui.dp(context, 0.7f)), 0x3DFFFFFF));
-        searchBox.setPadding(Ui.dp(context, 14), 0, Ui.dp(context, 6), 0);
+        searchBox.setBackground(Ui.roundedStroke(0x4D050A1C, Ui.dp(context, 25),
+                Math.max(1, Ui.dp(context, 0.7f)), 0x45FFFFFF));
+        searchBox.setPadding(Ui.dp(context, 16), 0, Ui.dp(context, 6), 0);
         ImageView searchIcon = new ImageView(context);
         searchIcon.setImageResource(R.drawable.ic_search);
-        searchIcon.setImageTintList(ColorStateList.valueOf(COLOR_TEXT_SECONDARY));
+        searchIcon.setImageTintList(ColorStateList.valueOf(COLOR_TEXT));
         searchIcon.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         searchBox.addView(searchIcon, new LinearLayout.LayoutParams(Ui.dp(context, 20), Ui.dp(context, 20)));
         search = new EditText(context);
         search.setId(R.id.library_search);
         search.setBackground(null);
-        search.setHint("Search apps…");
+        search.setHint("Search Apps");
         search.setTextColor(COLOR_TEXT);
         search.setHintTextColor(COLOR_TEXT_SECONDARY);
         search.setTextSize(16.5f);
@@ -152,7 +154,7 @@ public final class AppLibraryOverlay extends FrameLayout {
         search.setImeOptions(EditorInfo.IME_ACTION_SEARCH | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
         search.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
         search.setPadding(Ui.dp(context, 10), 0, Ui.dp(context, 6), 0);
-        search.setContentDescription("Search apps");
+        search.setContentDescription("Search Apps");
         searchBox.addView(search, new LinearLayout.LayoutParams(0, Ui.dp(context, 50), 1f));
         ImageView clear = new ImageView(context);
         clear.setImageResource(R.drawable.ic_close);
@@ -163,35 +165,44 @@ public final class AppLibraryOverlay extends FrameLayout {
         clear.setClickable(true);
         clear.setVisibility(GONE);
         searchBox.addView(clear, new LinearLayout.LayoutParams(Ui.dp(context, 36), Ui.dp(context, 36)));
-        topRow.addView(searchBox, new LinearLayout.LayoutParams(0, Ui.dp(context, 50), 1f));
+        FrameLayout.LayoutParams searchParams;
+        if (panelWidthDp >= 600) {
+            int pillWidth = Math.min(Ui.dp(context, 720), Math.round(panelWidthPx * 0.68f));
+            searchParams = new FrameLayout.LayoutParams(pillWidth, Ui.dp(context, 50), Gravity.CENTER);
+        } else {
+            searchParams = new FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT, Ui.dp(context, 50), Gravity.CENTER_VERTICAL);
+            searchParams.leftMargin = Ui.dp(context, 8);
+            searchParams.rightMargin = Ui.dp(context, 52);
+        }
+        topBar.addView(searchBox, searchParams);
 
         ImageView close = new ImageView(context);
         close.setId(R.id.library_close);
         close.setImageResource(R.drawable.ic_close);
         close.setImageTintList(ColorStateList.valueOf(COLOR_TEXT));
         close.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
-        close.setPadding(Ui.dp(context, 11), Ui.dp(context, 11), Ui.dp(context, 11), Ui.dp(context, 11));
-        close.setBackground(Ui.pressableTransparent(context, 22));
-        close.setContentDescription("Close app library");
+        close.setPadding(Ui.dp(context, 10), Ui.dp(context, 10), Ui.dp(context, 10), Ui.dp(context, 10));
+        close.setBackground(Ui.pressableTransparent(context, 21));
+        close.setContentDescription("Close App Library");
         close.setClickable(true);
         close.setFocusable(true);
         close.setOnClickListener(v -> close());
-        LinearLayout.LayoutParams closeParams = new LinearLayout.LayoutParams(Ui.dp(context, 44), Ui.dp(context, 44));
-        closeParams.leftMargin = Ui.dp(context, 10);
-        topRow.addView(close, closeParams);
-        panel.addView(topRow);
+        FrameLayout.LayoutParams closeParams = new FrameLayout.LayoutParams(
+                Ui.dp(context, 42), Ui.dp(context, 42), Gravity.END | Gravity.CENTER_VERTICAL);
+        topBar.addView(close, closeParams);
 
         // Category title row with back button, shown while a category page is open.
         categoryHeaderRow = new LinearLayout(context);
         categoryHeaderRow.setOrientation(LinearLayout.HORIZONTAL);
         categoryHeaderRow.setGravity(Gravity.CENTER_VERTICAL);
-        categoryHeaderRow.setPadding(0, 0, 0, Ui.dp(context, 8));
+        categoryHeaderRow.setPadding(Ui.dp(context, 8), 0, Ui.dp(context, 8), Ui.dp(context, 8));
         categoryHeaderRow.setVisibility(GONE);
-        TextView back = Ui.medium(context, "‹  All Apps", 14.5f, COLOR_TEXT);
+        TextView back = Ui.medium(context, "‹  App Library", 14.5f, COLOR_TEXT);
         back.setGravity(Gravity.CENTER);
         back.setMinHeight(Ui.dp(context, 42));
         back.setPadding(Ui.dp(context, 14), Ui.dp(context, 8), Ui.dp(context, 14), Ui.dp(context, 8));
-        back.setBackground(glassPressable(context, 0x33FFFFFF, 19, COLOR_GLASS_BORDER));
+        back.setBackground(glassPressable(context, 0x3DFFFFFF, 19, COLOR_GLASS_BORDER));
         back.setClickable(true);
         back.setFocusable(true);
         back.setOnClickListener(v -> {
@@ -199,28 +210,13 @@ public final class AppLibraryOverlay extends FrameLayout {
             refreshContent();
         });
         categoryHeaderRow.addView(back);
-        categoryTitle = Ui.semibold(context, "", 22f, COLOR_TEXT);
+        categoryTitle = Ui.semibold(context, "", 23f, COLOR_TEXT);
         categoryTitle.setMaxLines(1);
         categoryTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
         LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
         titleParams.leftMargin = Ui.dp(context, 12);
         categoryHeaderRow.addView(categoryTitle, titleParams);
         panel.addView(categoryHeaderRow);
-
-        // Reference category chips.
-        chipsScroll = new HorizontalScrollView(context);
-        chipsScroll.setHorizontalScrollBarEnabled(false);
-        chipsScroll.setVerticalScrollBarEnabled(false);
-        chipsScroll.setFillViewport(false);
-        chipsScroll.setClipToPadding(false);
-        chipsScroll.setPadding(0, Ui.dp(context, 2), 0, Ui.dp(context, 6));
-        chipsRow = new LinearLayout(context);
-        chipsRow.setOrientation(LinearLayout.HORIZONTAL);
-        chipsRow.setGravity(Gravity.CENTER_VERTICAL);
-        chipsScroll.addView(chipsRow, new HorizontalScrollView.LayoutParams(
-                HorizontalScrollView.LayoutParams.WRAP_CONTENT, HorizontalScrollView.LayoutParams.WRAP_CONTENT));
-        panel.addView(chipsScroll, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
         // Content area: grouped cards, category/search grid, empty state and A-Z scrubber.
         contentArea = new FrameLayout(context);
@@ -295,17 +291,6 @@ public final class AppLibraryOverlay extends FrameLayout {
             }
         });
         clear.setOnClickListener(v -> search.setText(""));
-        grid.setOnScrollListener(new android.widget.AbsListView.OnScrollListener() {
-            @Override
-            public void onScrollStateChanged(android.widget.AbsListView view, int scrollState) {
-            }
-
-            @Override
-            public void onScroll(android.widget.AbsListView view, int firstVisibleItem,
-                                 int visibleItemCount, int totalItemCount) {
-                // The scrubber highlights itself while touched; no work is needed here.
-            }
-        });
         rebuildAll();
     }
 
@@ -332,63 +317,73 @@ public final class AppLibraryOverlay extends FrameLayout {
     private void rebuildAll() {
         groups.clear();
         groups.putAll(AppCategories.group(allApps));
-        if (openCategory != null && !groups.containsKey(openCategory)) {
+        suggestionApps.clear();
+        suggestionApps.addAll(buildSuggestions());
+        cardGroups.clear();
+        if (!suggestionApps.isEmpty()) {
+            cardGroups.put(AppCategories.SUGGESTIONS, suggestionApps);
+        }
+        cardGroups.putAll(groups);
+        if (openCategory != null && !cardGroups.containsKey(openCategory)) {
             openCategory = null;
         }
-        if (!AppCategories.ALL.equals(selectedChip) && !groups.containsKey(selectedChip)) {
-            selectedChip = AppCategories.ALL;
-        }
-        rebuildChips();
         rebuildCards();
         refreshContent();
     }
 
-    private void rebuildChips() {
-        chipsRow.removeAllViews();
-        addChip(AppCategories.ALL);
-        for (String category : groups.keySet()) {
-            addChip(category);
-        }
-    }
-
-    private void addChip(String category) {
-        Context context = getContext();
-        boolean selected = category.equals(selectedChip);
-        TextView chip = Ui.medium(context, category, 14.5f, COLOR_TEXT);
-        chip.setGravity(Gravity.CENTER);
-        chip.setMinHeight(Ui.dp(context, 44));
-        chip.setPadding(Ui.dp(context, 16), Ui.dp(context, 9), Ui.dp(context, 16), Ui.dp(context, 9));
-        chip.setBackground(Ui.pressable(context, selected ? COLOR_ACCENT : COLOR_CHIP, 22));
-        chip.setClickable(true);
-        chip.setFocusable(true);
-        chip.setContentDescription(category + (selected ? ", selected" : ""));
-        chip.setOnClickListener(v -> {
-            if (category.equals(selectedChip)) {
-                return;
+    private List<AppEntry> buildSuggestions() {
+        List<AppEntry> result = new ArrayList<>();
+        String[][] priority = {
+                {"com.android.messaging", "com.google.android.apps.messaging", "org.lineageos.messaging", "com.android.mms"},
+                {"com.android.vending"},
+                {"org.lineageos.jelly", "com.android.browser", "com.android.chrome", "org.mozilla.firefox"},
+                {"com.google.android.gm", "com.android.email", "org.lineageos.email", "com.microsoft.office.outlook"},
+                {"com.android.gallery3d", "org.lineageos.glimpse", "org.lineageos.gallery", "com.google.android.apps.photos"},
+                {"com.android.dialer", "com.google.android.dialer", "org.lineageos.dialer", "com.android.phone"},
+                {"com.android.camera2", "org.lineageos.aperture", "com.android.camera"},
+                {"com.android.documentsui", "org.lineageos.documentsui", "com.google.android.documentsui"},
+                {"com.android.deskclock", "com.google.android.deskclock", "org.lineageos.deskclock"},
+                {"com.android.calculator2", "com.google.android.calculator", "org.lineageos.calculator"},
+                {"com.android.settings"}
+        };
+        for (String[] packages : priority) {
+            if (result.size() >= 4) {
+                break;
             }
-            selectedChip = category;
-            rebuildChips();
-            rebuildCards();
-            refreshContent();
-        });
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        params.rightMargin = Ui.dp(context, 8);
-        chipsRow.addView(chip, params);
+            for (String pkg : packages) {
+                AppEntry match = null;
+                for (AppEntry app : allApps) {
+                    if (app.packageName.equals(pkg)) {
+                        match = app;
+                        if (!app.workProfile) {
+                            break;
+                        }
+                    }
+                }
+                if (match != null && !result.contains(match)) {
+                    result.add(match);
+                    break;
+                }
+            }
+        }
+        for (AppEntry app : allApps) {
+            if (result.size() >= 4) {
+                break;
+            }
+            if (!result.contains(app)) {
+                result.add(app);
+            }
+        }
+        return result;
     }
 
     private void rebuildCards() {
         Context context = getContext();
         cardsContainer.removeAllViews();
         cardViews.clear();
-        List<String> categories = new ArrayList<>();
-        for (String category : groups.keySet()) {
-            if (AppCategories.ALL.equals(selectedChip) || selectedChip.equals(category)) {
-                categories.add(category);
-            }
-        }
+        List<Map.Entry<String, List<AppEntry>>> entries = new ArrayList<>(cardGroups.entrySet());
         int index = 0;
-        while (index < categories.size()) {
+        while (index < entries.size()) {
             LinearLayout row = new LinearLayout(context);
             row.setOrientation(LinearLayout.HORIZONTAL);
             row.setGravity(Gravity.TOP);
@@ -396,10 +391,10 @@ public final class AppLibraryOverlay extends FrameLayout {
                 LinearLayout.LayoutParams slot = new LinearLayout.LayoutParams(0,
                         LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
                 slot.setMargins(Ui.dp(context, 5), Ui.dp(context, 6), Ui.dp(context, 5), Ui.dp(context, 6));
-                if (index < categories.size()) {
-                    String category = categories.get(index++);
-                    List<AppEntry> entries = groups.get(category);
-                    View card = makeCategoryCard(category, entries == null ? new ArrayList<>() : entries);
+                if (index < entries.size()) {
+                    Map.Entry<String, List<AppEntry>> entry = entries.get(index++);
+                    String category = entry.getKey();
+                    View card = makeCategoryCard(category, entry.getValue());
                     cardViews.put(category, card);
                     row.addView(card, slot);
                 } else {
@@ -413,12 +408,55 @@ public final class AppLibraryOverlay extends FrameLayout {
         }
     }
 
+    private List<AppEntry> previewApps(String category, List<AppEntry> entries) {
+        String[] hints;
+        if (AppCategories.SUGGESTIONS.equals(category)) {
+            return new ArrayList<>(entries.subList(0, Math.min(4, entries.size())));
+        } else if (AppCategories.PRODUCTIVITY.equals(category)) {
+            hints = new String[]{"documentsui", "files", "notepad", "notes", "keep", "calendar", "docs", "drive", "mail"};
+        } else if (AppCategories.CREATIVITY.equals(category)) {
+            hints = new String[]{"gallery", "photos", "camera", "recorder", "sketch", "canva", "editor"};
+        } else if (AppCategories.ENTERTAINMENT.equals(category)) {
+            hints = new String[]{"youtube", "netflix", "spotify", "music", "video", "vlc", "podcast", "radio"};
+        } else if (AppCategories.SOCIAL.equals(category)) {
+            hints = new String[]{"whatsapp", "instagram", "telegram", "snapchat", "facebook", "twitter", "x.android", "signal", "discord"};
+        } else if (AppCategories.UTILITIES.equals(category)) {
+            hints = new String[]{"settings", "deskclock", "clock", "calculator", "maps", "weather", "dialer", "messaging"};
+        } else if (AppCategories.GAMES.equals(category)) {
+            hints = new String[]{"play.games", "game", "flipdiving", "diving", "minecraft", "roblox"};
+        } else {
+            hints = new String[]{"books", "podcast", "chatgpt", "google", "chrome", "vending", "store", "firefox"};
+        }
+        List<AppEntry> preview = new ArrayList<>();
+        for (String hint : hints) {
+            if (preview.size() >= 4) {
+                break;
+            }
+            for (AppEntry app : entries) {
+                String pkg = app.packageName.toLowerCase(Locale.ROOT);
+                if ((pkg.contains(hint) || app.searchLabel.contains(hint)) && !preview.contains(app)) {
+                    preview.add(app);
+                    break;
+                }
+            }
+        }
+        for (AppEntry app : entries) {
+            if (preview.size() >= 4) {
+                break;
+            }
+            if (!preview.contains(app)) {
+                preview.add(app);
+            }
+        }
+        return preview;
+    }
+
     private View makeCategoryCard(final String category, final List<AppEntry> entries) {
         final Context context = getContext();
         LinearLayout card = new LinearLayout(context);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setGravity(Gravity.CENTER_HORIZONTAL);
-        card.setPadding(Ui.dp(context, 11), Ui.dp(context, 12), Ui.dp(context, 11), Ui.dp(context, 12));
+        card.setPadding(Ui.dp(context, 11), Ui.dp(context, 11), Ui.dp(context, 11), Ui.dp(context, 12));
         card.setBackground(glassPressable(context, COLOR_GLASS, 22, COLOR_GLASS_BORDER));
         card.setClickable(true);
         card.setFocusable(true);
@@ -427,20 +465,21 @@ public final class AppLibraryOverlay extends FrameLayout {
             openCategory = category;
             refreshContent();
         });
-        int cellHeight = Ui.dp(context, 56);
+        List<AppEntry> preview = previewApps(category, entries);
+        int cellHeight = Ui.dp(context, 54);
         for (int rowIndex = 0; rowIndex < 2; rowIndex++) {
             LinearLayout iconRow = new LinearLayout(context);
             iconRow.setOrientation(LinearLayout.HORIZONTAL);
             for (int col = 0; col < 2; col++) {
                 int appIndex = rowIndex * 2 + col;
                 LinearLayout.LayoutParams cellParams = new LinearLayout.LayoutParams(0, cellHeight, 1f);
-                if (appIndex < entries.size()) {
-                    final AppEntry app = entries.get(appIndex);
+                if (appIndex < preview.size()) {
+                    final AppEntry app = preview.get(appIndex);
                     ImageView icon = new ImageView(context);
                     icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
                     icon.setImageDrawable(icons.iconFor(app));
                     icon.setPadding(Ui.dp(context, 4), Ui.dp(context, 4), Ui.dp(context, 4), Ui.dp(context, 4));
-                    icon.setBackground(Ui.pressableTransparent(context, 16));
+                    icon.setBackground(Ui.pressableTransparent(context, 15));
                     icon.setContentDescription(app.label + ", open app");
                     icon.setClickable(true);
                     icon.setFocusable(true);
@@ -457,11 +496,11 @@ public final class AppLibraryOverlay extends FrameLayout {
             LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
             if (rowIndex == 0) {
-                rowParams.bottomMargin = Ui.dp(context, 4);
+                rowParams.bottomMargin = Ui.dp(context, 3);
             }
             card.addView(iconRow, rowParams);
         }
-        TextView label = Ui.medium(context, category, 14.5f, COLOR_TEXT);
+        TextView label = Ui.medium(context, category, 14f, COLOR_TEXT);
         label.setGravity(Gravity.CENTER);
         label.setMaxLines(1);
         label.setEllipsize(android.text.TextUtils.TruncateAt.END);
@@ -473,13 +512,19 @@ public final class AppLibraryOverlay extends FrameLayout {
         return card;
     }
 
+    private List<AppEntry> categoryEntries(String category) {
+        if (AppCategories.SUGGESTIONS.equals(category)) {
+            return suggestionApps;
+        }
+        List<AppEntry> entries = groups.get(category);
+        return entries == null ? new ArrayList<>() : entries;
+    }
+
     private void refreshContent() {
         boolean searching = !query.isEmpty();
         boolean inCategory = !searching && openCategory != null;
-        boolean cardsMode = !searching && openCategory == null;
 
         if (allApps.isEmpty()) {
-            chipsScroll.setVisibility(GONE);
             categoryHeaderRow.setVisibility(GONE);
             cardsScroll.setVisibility(GONE);
             grid.setVisibility(GONE);
@@ -488,9 +533,8 @@ public final class AppLibraryOverlay extends FrameLayout {
             return;
         }
 
-        chipsScroll.setVisibility(cardsMode ? VISIBLE : GONE);
         categoryHeaderRow.setVisibility(inCategory ? VISIBLE : GONE);
-        cardsScroll.setVisibility(cardsMode ? VISIBLE : GONE);
+        cardsScroll.setVisibility(searching || inCategory ? GONE : VISIBLE);
 
         if (searching) {
             gridApps.clear();
@@ -513,11 +557,9 @@ public final class AppLibraryOverlay extends FrameLayout {
             }
         } else if (inCategory) {
             categoryTitle.setText(openCategory);
-            List<AppEntry> entries = groups.get(openCategory);
+            List<AppEntry> entries = categoryEntries(openCategory);
             gridApps.clear();
-            if (entries != null) {
-                gridApps.addAll(entries);
-            }
+            gridApps.addAll(entries);
             adapter.notifyDataSetChanged();
             if (gridApps.isEmpty()) {
                 grid.setVisibility(GONE);
@@ -535,16 +577,13 @@ public final class AppLibraryOverlay extends FrameLayout {
             if (cardsContainer.getChildCount() == 0) {
                 cardsScroll.setVisibility(GONE);
                 alphabetIndex.setVisibility(GONE);
-                showEmpty("No apps found", cardsEmptyMessage());
+                showEmpty("No apps found", "No applications to group yet.");
             } else {
                 hideEmpty();
+                cardsScroll.setVisibility(VISIBLE);
                 alphabetIndex.setVisibility(VISIBLE);
             }
         }
-    }
-
-    private String cardsEmptyMessage() {
-        return "No applications in this category.";
     }
 
     private void showEmpty(String title, String subtitle) {
@@ -615,7 +654,7 @@ public final class AppLibraryOverlay extends FrameLayout {
         }
         if (cardsScroll.getVisibility() == VISIBLE) {
             String chosen = null;
-            for (String category : groups.keySet()) {
+            for (String category : cardGroups.keySet()) {
                 if (!category.isEmpty() && Character.toUpperCase(category.charAt(0)) == letter) {
                     chosen = category;
                     break;
@@ -623,7 +662,7 @@ public final class AppLibraryOverlay extends FrameLayout {
             }
             if (chosen == null && letter != '#') {
                 for (char next = (char) (letter + 1); next <= 'Z' && chosen == null; next++) {
-                    for (String category : groups.keySet()) {
+                    for (String category : cardGroups.keySet()) {
                         if (!category.isEmpty() && Character.toUpperCase(category.charAt(0)) == next) {
                             chosen = category;
                             break;
@@ -740,7 +779,7 @@ public final class AppLibraryOverlay extends FrameLayout {
             super(context);
             this.listener = listener;
             paint.setTextAlign(Paint.Align.CENTER);
-            bgPaint.setColor(0x66FFFFFF);
+            bgPaint.setColor(0x55FFFFFF);
             setContentDescription("Alphabet index");
             setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         }
@@ -767,7 +806,7 @@ public final class AppLibraryOverlay extends FrameLayout {
             }
             float baseOffset = -(paint.ascent() + paint.descent()) / 2f;
             for (int i = 0; i < LETTERS.length(); i++) {
-                paint.setColor(i == active ? COLOR_TEXT : 0x99FFFFFF);
+                paint.setColor(i == active ? COLOR_TEXT : 0xAAFFFFFF);
                 canvas.drawText(String.valueOf(LETTERS.charAt(i)), getWidth() / 2f,
                         i * rowHeight + rowHeight / 2f + baseOffset, paint);
             }

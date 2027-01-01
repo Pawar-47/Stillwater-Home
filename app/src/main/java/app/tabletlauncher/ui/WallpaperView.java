@@ -12,7 +12,7 @@ import android.view.View;
 public final class WallpaperView extends View {
     private final Paint bitmapPaint = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.DITHER_FLAG);
     private final Rect sourceRect = new Rect();
-    private String style = WallpaperRenderer.LAKE_DUSK;
+    private String style = WallpaperRenderer.DEFAULT;
     private Bitmap customBitmap;
 
     public WallpaperView(Context context) {
@@ -25,7 +25,7 @@ public final class WallpaperView extends View {
     }
 
     public void setWallpaper(String styleId, Bitmap custom) {
-        this.style = styleId == null ? WallpaperRenderer.LAKE_DUSK : styleId;
+        this.style = styleId == null ? WallpaperRenderer.DEFAULT : styleId;
         this.customBitmap = custom;
         invalidate();
     }

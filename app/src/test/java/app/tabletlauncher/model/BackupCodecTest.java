@@ -111,7 +111,7 @@ public class BackupCodecTest {
         assertFalse(restore.settings.showClock);
         assertTrue(restore.settings.showRecents);
         assertEquals("pack:com.example.pack", restore.settings.iconMode);
-        assertEquals("lake_dusk", new BackupCodec.Settings().wallpaper);
+        assertEquals("aurora", new BackupCodec.Settings().wallpaper);
     }
 
     @Test

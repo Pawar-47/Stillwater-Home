@@ -14,6 +14,8 @@ public final class Prefs {
     private static final String FILE = "stillwater_home";
     private static final String LEGACY_FILE = "home";
     private static final String KEY_LAYOUT = "layout_json";
+    private static final String KEY_LAYOUT_REVISION = "layout_revision";
+    private static final int LAYOUT_REVISION = 2;
     private static final String KEY_THEME = "theme";
     private static final String KEY_WALLPAPER = "wallpaper_style";
     private static final String KEY_SHOW_CLOCK = "show_clock";
@@ -32,6 +34,9 @@ public final class Prefs {
     }
 
     public LauncherLayout loadLayout() {
+        if (preferences.getInt(KEY_LAYOUT_REVISION, 0) != LAYOUT_REVISION) {
+            return null;
+        }
         String json = preferences.getString(KEY_LAYOUT, null);
         if (json != null) {
             try {
@@ -50,7 +55,10 @@ public final class Prefs {
 
     /** Atomic write: SharedPreferences persists through its backup-file rename. */
     public void saveLayout(LauncherLayout layout) {
-        preferences.edit().putString(KEY_LAYOUT, layout.toJsonString(true)).apply();
+        preferences.edit()
+                .putInt(KEY_LAYOUT_REVISION, LAYOUT_REVISION)
+                .putString(KEY_LAYOUT, layout.toJsonString(true))
+                .apply();
     }
 
     public void clearLayout() {
@@ -70,7 +78,7 @@ public final class Prefs {
     }
 
     public String wallpaper() {
-        return preferences.getString(KEY_WALLPAPER, "lake_dusk");
+        return preferences.getString(KEY_WALLPAPER, "aurora");
     }
 
     public void setWallpaper(String value) {

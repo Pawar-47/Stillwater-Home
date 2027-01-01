@@ -10,16 +10,24 @@ import android.graphics.Shader;
 
 /** Original, vector-drawn lakeside wallpapers. No photographs or bundled bitmaps are required. */
 public final class WallpaperRenderer {
+    public static final String AURORA = "aurora";
     public static final String LAKE_DUSK = "lake_dusk";
     public static final String ALPINE_DAWN = "alpine_dawn";
     public static final String MIST_VALLEY = "mist_valley";
     public static final String QUIET_NIGHT = "quiet_night";
-    public static final String[] PRESETS = {LAKE_DUSK, ALPINE_DAWN, MIST_VALLEY, QUIET_NIGHT};
+    public static final String DEFAULT = AURORA;
+    public static final String[] PRESETS = {AURORA, LAKE_DUSK, ALPINE_DAWN, MIST_VALLEY, QUIET_NIGHT};
 
     private WallpaperRenderer() {
     }
 
     public static String displayName(String id) {
+        if (AURORA.equals(id)) {
+            return "Aurora";
+        }
+        if (LAKE_DUSK.equals(id)) {
+            return "Lake Dusk";
+        }
         if (ALPINE_DAWN.equals(id)) {
             return "Alpine Dawn";
         }
@@ -32,7 +40,7 @@ public final class WallpaperRenderer {
         if ("custom".equals(id)) {
             return "Your photo";
         }
-        return "Lake Dusk";
+        return "Aurora";
     }
 
     public static boolean isPreset(String id) {
@@ -48,7 +56,10 @@ public final class WallpaperRenderer {
         if (w <= 0 || h <= 0) {
             return;
         }
-        if (ALPINE_DAWN.equals(id)) {
+        if (AURORA.equals(id) || id == null || (!LAKE_DUSK.equals(id) && !ALPINE_DAWN.equals(id)
+                && !MIST_VALLEY.equals(id) && !QUIET_NIGHT.equals(id))) {
+            drawAurora(canvas, w, h);
+        } else if (ALPINE_DAWN.equals(id)) {
             drawAlpineDawn(canvas, w, h);
         } else if (MIST_VALLEY.equals(id)) {
             drawMistValley(canvas, w, h);
@@ -58,6 +69,65 @@ public final class WallpaperRenderer {
             drawReferenceLake(canvas, w, h);
         }
         drawVignette(canvas, w, h);
+    }
+
+    /** Default wallpaper: soft flowing blue, violet, coral and amber light, inspired by iPadOS 26. */
+    private static void drawAurora(Canvas canvas, float w, float h) {
+        Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        paint.setShader(new LinearGradient(0, 0, w, h,
+                new int[]{0xFF2A63E6, 0xFF2548D8, 0xFF3B3AC8, 0xFF5D3AC2},
+                new float[]{0f, 0.38f, 0.72f, 1f}, Shader.TileMode.CLAMP));
+        canvas.drawRect(0, 0, w, h, paint);
+        paint.setShader(null);
+
+        // Deep cobalt mass in the upper left.
+        paint.setShader(new RadialGradient(w * 0.12f, h * 0.08f, Math.max(w, h) * 0.72f,
+                new int[]{0xFF2D6BF0, 0xFF2A55DC, 0x002345D0}, new float[]{0f, 0.55f, 1f},
+                Shader.TileMode.CLAMP));
+        canvas.drawRect(0, 0, w, h, paint);
+
+        // Warm amber/coral bloom rising from the lower left.
+        paint.setShader(new RadialGradient(w * 0.05f, h * 0.92f, Math.max(w, h) * 0.84f,
+                new int[]{0xFFFFB45A, 0xE8FF8A5E, 0x99F26F7E, 0x33C95A9A, 0x00C95A9A},
+                new float[]{0f, 0.24f, 0.48f, 0.74f, 1f}, Shader.TileMode.CLAMP));
+        canvas.drawRect(0, 0, w, h, paint);
+
+        // Soft coral/rose ribbon sweeping through the bottom right.
+        paint.setShader(new RadialGradient(w * 0.86f, h * 1.04f, Math.max(w, h) * 0.72f,
+                new int[]{0xF2FF8F6C, 0xCCF26588, 0x669E4BD0, 0x33955FD8, 0x00955FD8},
+                new float[]{0f, 0.22f, 0.5f, 0.76f, 1f}, Shader.TileMode.CLAMP));
+        canvas.drawRect(0, 0, w, h, paint);
+
+        // Violet haze on the right.
+        paint.setShader(new RadialGradient(w * 0.96f, h * 0.28f, Math.max(w, h) * 0.62f,
+                new int[]{0xAA8749E8, 0x668B4BDB, 0x00462FBA}, new float[]{0f, 0.42f, 1f},
+                Shader.TileMode.CLAMP));
+        canvas.drawRect(0, 0, w, h, paint);
+
+        // Glossy peach highlight arc in the upper right corner.
+        paint.setShader(new RadialGradient(w * 0.98f, h * -0.02f, Math.min(w, h) * 0.52f,
+                new int[]{0x99FFE1C8, 0x55FFC0B0, 0x00FFC0B0}, new float[]{0f, 0.45f, 1f},
+                Shader.TileMode.CLAMP));
+        canvas.drawCircle(w * 0.98f, h * -0.02f, Math.min(w, h) * 0.52f, paint);
+
+        // Broad translucent curves that give the impression of folded glass.
+        Path fold = new Path();
+        fold.moveTo(-w * 0.05f, h * 0.74f);
+        fold.cubicTo(w * 0.20f, h * 0.58f, w * 0.36f, h * 0.72f, w * 0.54f, h * 0.56f);
+        fold.cubicTo(w * 0.70f, h * 0.42f, w * 0.86f, h * 0.50f, w * 1.05f, h * 0.28f);
+        fold.lineTo(w * 1.05f, h * 1.05f);
+        fold.lineTo(-w * 0.05f, h * 1.05f);
+        fold.close();
+        paint.setShader(new LinearGradient(w * 0.1f, h * 0.55f, w, h,
+                new int[]{0x55FFB070, 0x44F56C8A, 0x448C49D8, 0x22412BBE},
+                new float[]{0f, 0.4f, 0.75f, 1f}, Shader.TileMode.CLAMP));
+        canvas.drawPath(fold, paint);
+        paint.setShader(null);
+
+        // Very subtle bright bloom near the top center.
+        paint.setShader(new RadialGradient(w * 0.52f, h * 0.02f, Math.min(w, h) * 0.42f,
+                new int[]{0x4D9DBEFF, 0x00000000}, null, Shader.TileMode.CLAMP));
+        canvas.drawCircle(w * 0.52f, h * 0.02f, Math.min(w, h) * 0.42f, paint);
     }
 
     /** Default wallpaper: a pastel alpine lake at sunset with snowy peaks and pine forest. */
