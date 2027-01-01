@@ -1,4 +1,4 @@
-name: Android CI
+name: Android Debug APK
 
 on:
   push:
@@ -7,15 +7,15 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: android-${{ github.ref }}
+  group: android-debug-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  build:
-    name: Unit tests, lint and APKs
+  debug-apk:
+    name: Build debug APK
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -40,108 +40,23 @@ jobs:
       - name: Make Gradle wrapper executable
         run: chmod +x gradlew
 
-      - name: Prepare release signing
-        env:
-          KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
-          SECRET_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
-          SECRET_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
-          SECRET_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
-        run: |
-          set -euo pipefail
-          KEYSTORE_PATH="$RUNNER_TEMP/release.jks"
-          if [ -n "${KEYSTORE_BASE64:-}" ]; then
-            echo "Using repository release keystore secret."
-            printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$KEYSTORE_PATH"
-            STORE_PASSWORD="${SECRET_STORE_PASSWORD:?RELEASE_STORE_PASSWORD secret is required with RELEASE_KEYSTORE_BASE64}"
-            KEY_ALIAS="${SECRET_KEY_ALIAS:-stillwater}"
-            KEY_PASSWORD="${SECRET_KEY_PASSWORD:-$STORE_PASSWORD}"
-          else
-            echo "::warning::No RELEASE_KEYSTORE_BASE64 secret configured; generating an ephemeral release key for this run. Configure repository signing secrets for stable upgrades."
-            STORE_PASSWORD="$(openssl rand -hex 16)"
-            KEY_ALIAS="stillwater"
-            KEY_PASSWORD="$STORE_PASSWORD"
-            keytool -genkeypair -v -keystore "$KEYSTORE_PATH" -alias "$KEY_ALIAS" \
-              -keyalg RSA -keysize 4096 -validity 10000 \
-              -storepass "$STORE_PASSWORD" -keypass "$KEY_PASSWORD" \
-              -dname "CN=Stillwater Home, OU=Release, O=Stillwater Home, L=Local, ST=Local, C=IN"
-          fi
-          {
-            echo "RELEASE_STORE_FILE=$KEYSTORE_PATH"
-            echo "RELEASE_STORE_PASSWORD=$STORE_PASSWORD"
-            echo "RELEASE_KEY_ALIAS=$KEY_ALIAS"
-            echo "RELEASE_KEY_PASSWORD=$KEY_PASSWORD"
-          } >> "$GITHUB_ENV"
-
-      - name: Run unit tests, lint and assemble APKs
+      - name: Build debug APK only
         run: |
           set +e
-          ./gradlew --no-daemon testDebugUnitTest lintDebug assembleDebug assembleRelease assembleDebugAndroidTest > gradle-build.log 2>&1
+          ./gradlew --no-daemon assembleDebug > gradle-build.log 2>&1
           status=$?
           echo "Gradle exit status: $status"
           if [ "$status" -ne 0 ]; then
             echo "----- Gradle log tail -----"
-            tail -n 35 gradle-build.log
+            tail -n 40 gradle-build.log
             echo "----- Key error lines -----"
-            grep -n -E "(^e: |error:|FAILED|FAILURE:|What went wrong|Execution failed|Caused by:|> Task .* FAILED|Tests? .*failed|AssertionError|expected:|Expected|Lint found)" gradle-build.log | tail -n 60 || true
-            echo "----- Lint errors -----"
-            if [ -f app/build/intermediates/lint_intermediate_text_report/debug/lintReportDebug/lint-results-debug.txt ]; then
-              grep -n -E "Error:" app/build/intermediates/lint_intermediate_text_report/debug/lintReportDebug/lint-results-debug.txt | head -n 40 || true
-            fi
+            grep -n -E "(^e: |error:|FAILED|FAILURE:|What went wrong|Execution failed|Caused by:|> Task .* FAILED)" gradle-build.log | tail -n 60 || true
           fi
           exit $status
 
-      - name: Verify release APK signature
-        run: |
-          set -euo pipefail
-          APKSIGNER="$ANDROID_HOME/build-tools/36.0.0/apksigner"
-          APK="app/build/outputs/apk/release/app-release.apk"
-          "$APKSIGNER" verify --verbose --print-certs "$APK"
-          if "$APKSIGNER" verify --print-certs "$APK" | grep -q "CN=Android Debug"; then
-            echo "Release APK is debug-signed" >&2
-            exit 1
-          fi
-
-      - name: Collect reports and artifacts
+      - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: stillwater-build
-          if-no-files-found: warn
-          path: |
-            app/build/outputs/apk/debug/*.apk
-            app/build/outputs/apk/release/*.apk
-            app/build/reports/lint-results-debug.html
-            app/build/reports/lint-results-debug.xml
-            app/build/reports/tests/testDebugUnitTest/
-            app/build/outputs/mapping/release/mapping.txt
-
-  release:
-    name: Publish signed release APK
-    runs-on: ubuntu-latest
-    needs: build
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Download build artifacts
-        uses: actions/download-artifact@v4
-        with:
-          name: stillwater-build
-          path: downloaded
-
-      - name: Publish GitHub release asset
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          APK=$(find downloaded -name "app-release.apk" | head -1)
-          test -n "$APK"
-          cp "$APK" StillwaterHome-1.0.0-release.apk
-          sha256sum StillwaterHome-1.0.0-release.apk > StillwaterHome-1.0.0-release.apk.sha256
-          if gh release view v1.0.0 >/dev/null 2>&1; then
-            gh release upload v1.0.0 StillwaterHome-1.0.0-release.apk StillwaterHome-1.0.0-release.apk.sha256 --clobber
-          else
-            gh release create v1.0.0 StillwaterHome-1.0.0-release.apk StillwaterHome-1.0.0-release.apk.sha256 \
-              --title "Stillwater Home 1.0.0" \
-              --notes "Signed release APK built from the Android 17 native launcher source. Unit tests, lint and release-signature verification passed in CI. Device testing is manual on the target LineageOS 24 / Android 17 tablet. See README.md for installation, default-launcher setup, performance notes and limitations." \
-              --latest
-          fi
+          name: stillwater-debug-apk
+          if-no-files-found: error
+          path: app/build/outputs/apk/debug/app-debug.apk

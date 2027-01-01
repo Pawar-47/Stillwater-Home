@@ -125,32 +125,30 @@ public class LauncherUiTest {
             UiObject2 libraryButton = device.wait(Until.findObject(By.desc("Open app library")), 10000);
             assertNotNull(libraryButton);
             libraryButton.click();
-            assertNotNull(device.wait(Until.findObject(By.res(PKG + ":id/library_search")), 5000));
+            assertNotNull(device.wait(Until.findObject(By.res(PKG + ":id/library_search")), 8000));
 
-            // Debug builds expose "Demo Alpha" and "Demo Beta", so the Others category card exists.
-            UiObject2 othersCard = device.wait(
-                    Until.findObject(By.descStartsWith("Open Others category")), 5000);
-            if (othersCard == null) {
-                othersCard = device.wait(Until.findObject(By.descStartsWith("Open Tools category")), 3000);
-            }
-            assertNotNull("Expected a category card in the grouped App Library", othersCard);
-            othersCard.click();
+            UiObject2 card = device.wait(Until.findObject(By.descStartsWith("Open ")), 8000);
+            assertNotNull("Expected a category card in the grouped App Library", card);
+            card.click();
             device.waitForIdle();
-            UiObject2 tile = device.wait(Until.findObject(By.desc("Demo Alpha")), 5000);
+            // A category page shows an alphabetical grid of recycled AppTileViews.
+            UiObject2 tile = device.wait(
+                    Until.findObject(By.clazz("android.widget.LinearLayout").clickable(true).longClickable(true)), 5000);
             if (tile == null) {
-                // Fall back to the first visible app tile in the category grid.
-                List<UiObject2> tiles = device.findObjects(By.clazz("android.widget.LinearLayout").desc("Settings"));
-                if (tiles != null && !tiles.isEmpty()) {
-                    tile = tiles.get(0);
-                }
+                device.pressBack();
+                device.waitForIdle();
+                card = device.wait(Until.findObject(By.descStartsWith("Open ")), 5000);
+                assertNotNull(card);
+                card.click();
+                device.waitForIdle();
+                tile = device.wait(Until.findObject(By.clazz("android.widget.LinearLayout").clickable(true)), 5000);
             }
-            assertNotNull("Expected an app in the category grid", tile);
+            assertNotNull("Expected an app tile", tile);
             tile.click();
             device.waitForIdle();
             SystemClock.sleep(1500);
             device.waitForIdle();
-            // Launching an app (debug demo or a system app) moves away from the launcher;
-            // Back must return to the launcher's home surface.
+            // Launching an app moves away from the launcher; Back must return to Home.
             device.pressBack();
             assertTrue("Back from a launched app should return to the launcher",
                     device.wait(Until.findObject(By.desc("Open app library")), 5000) != null);

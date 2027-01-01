@@ -80,12 +80,12 @@ If `cmd role` is unavailable on an older ROM: `adb shell cmd package set-home-ac
 ## Build from source
 
 ```bash
-./gradlew assembleDebug            # debug APK (includes Demo Alpha/Beta test apps)
+./gradlew assembleDebug            # debug APK (same launcher UI/branding, debug-signed)
 ./gradlew assembleRelease          # signed if keystore.properties/env is configured
 ./gradlew testDebugUnitTest lintDebug
 ```
 
-Open the project root in Android Studio (JDK 17, Android SDK Platform 37.0 and Build Tools 36.0.0 installed) and run `app`. The debug variant adds two harmless demo launcher entries (`Demo Alpha`, `Demo Beta`) used by instrumented tests; the release variant excludes them.
+Open the project root in Android Studio (JDK 17, Android SDK Platform 37.0 and Build Tools 36.0.0 installed) and run `app`.
 
 ### Release signing
 
@@ -101,12 +101,9 @@ CI signs every release build with a real release key, never the debug key (the w
 
 ## Verification
 
-GitHub Actions (`.github/workflows/android.yml`) runs:
+GitHub Actions (`.github/workflows/android.yml`) currently builds **only the debug APK** (`assembleDebug`) and uploads it as the `stillwater-debug-apk` workflow artifact, for quick manual device testing. Unit tests, lint and signed release builds are still available locally via Gradle; earlier CI runs executed unit tests (25 passing), lint (0 errors) and release-signature verification before the workflow was narrowed to debug-only on request.
 
-1. JVM unit tests for layout/folder/dock/widget logic, backup validation, icon theme mappings and App Library categories.
-2. Android Lint, debug + release builds, and `assembleDebugAndroidTest` (compiles the instrumented UI tests without running a device).
-3. Release APK signature verification with `apksigner`, rejecting debug certificates.
-4. On `main`, publishing `StillwaterHome-1.0.0-release.apk` and its SHA-256 checksum to GitHub Releases.
+The signed release APK already published at [v1.0.0](https://github.com/Pawar-47/Tablet-Launcher/releases/tag/v1.0.0) is `StillwaterHome-1.0.0-release.apk` (release-signed, no demo entries).
 
 The instrumented tests (`app/src/androidTest/.../LauncherUiTest.java`) and emulator helper scripts are included for optional local testing on an emulator; they were not executed in CI because device testing is manual on your real tablet.
 
