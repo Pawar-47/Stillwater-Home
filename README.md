@@ -7,12 +7,16 @@ An original, offline-first **Android HOME launcher for tablets**, built in Java 
 ## Design — matched to the latest reference mockup
 
 ### Home screen
-- Full-screen original **Aurora** wallpaper (blue, cobalt, coral and violet light) plus four alternate originals: Lake Dusk, Alpine Dawn, Mist Valley, Quiet Night, and any device photo via the system picker.
-- Understated top status line: time and date left, Wi-Fi/cellular and battery percentage right (system status bar hidden on Home).
-- **Widget row:** live analog Clock, Weather (city, temperature, condition, H/L, weather glyph; cached offline), Calendar (today's weekday, big date, "No more events today"), Photos (live wallpaper preview that opens the wallpaper picker).
-- **App grid:** up to 2 rows × 6 columns of real installed apps on a tablet (12 icons per page with the widget row), larger 86 dp adaptive/themed icons, white labels, page dots, and additional pages with the same widget row and grid.
-- **Floating frosted dock:** 5 favorite apps, separator, 3×3 App Library glass button; blur is one cached 64×40 swatch of the current wallpaper — no continuous blur. Pin/reorder/remove favorites, adjust dock size and bottom offset, and optionally show locally launched recents.
+- Full-screen original **Aurora** wallpaper plus eleven more original vector wallpapers (Lake Dusk, Alpine Dawn, Mist Valley, Quiet Night, Sunset Beach, Emerald Lagoon, Sakura Sky, Golden Dunes, Violet Nebula, Crystal Ice, Coral Reef) and any device photo via the system picker. Sizes adapt to 16:10 10-inch tablets such as the Amazon Fire HD 10 (11th generation, 1920×1200) on LineageOS 24, in both orientations.
+- Understated top status line: time and date left, Wi-Fi/cellular and battery percentage right (system status bar hidden on Home). Tap it for **Control Center**, long-press for the **App Switcher**.
+- **Widget row on its own page:** live analog Clock (opens the clock app), Weather (city, temperature, condition, H/L, weather glyph; cached offline, tap to refresh), Calendar (today's date plus real events from the on-device calendar when permission is granted; opens the calendar app) and Photos (latest gallery thumbnail when permission is granted, otherwise the wallpaper; tap opens gallery, long-press changes wallpaper). Cards follow light/dark theme and the active accent color. The row lives only on the page chosen in Settings → Widgets (default Page 1) and swipes away with that page instead of staying fixed.
+- **App grid:** up to 6 columns of real installed apps on a tablet (12 icons per page alongside the widget row), 86 dp adaptive/themed icons scaled by the icon-size setting, white labels, page dots, and additional pages. Newly installed apps are detected immediately and added to Home and the App Library; uninstalling from the launcher uses Android's package installer and refreshes the grid when done.
+- **Floating frosted dock:** 5 favorite apps, separator, 3×3 App Library glass button; blur is one cached 64×40 swatch of the current wallpaper with a subtle glass sheen — no continuous blur. Pin/reorder/remove favorites, adjust dock size and bottom offset, and optionally show locally launched recents.
 - Long-press actions, drag-and-drop reorder across pages (edge hover), drag-onto-icon folders, drag-to/from-dock, non-drag menu alternatives, and cancel-safe drag sessions.
+
+### Control Center and App Switcher
+- **Control Center** (tap the status line): glass panel over a blurred wallpaper backdrop with Wi-Fi, Bluetooth, Airplane mode, working flashlight torch, media shortcut, a brightness slider, and quick actions for App Switcher, auto-rotate, wallpaper, adding an Android widget, and Home settings.
+- **App Switcher** (long-press the status line, or from Control Center): recent app cards with app icon, arched window preview, tap to switch, and **Close All**.
 
 ### App Library
 - Frosted full-screen panel with a centered translucent **Search Apps** pill, subtle close button, 4-column × 2-row **category cards** (Suggestions, Productivity, Creativity, Entertainment, Social, Utilities, Games, Other), each showing a 2×2 app preview and label, plus the A–Z scrubber on the right.
@@ -21,13 +25,15 @@ An original, offline-first **Android HOME launcher for tablets**, built in Java 
 - Original themed icons cover Browser, Calculator, Calendar, Camera, ChatGPT, Clock, Files, Firefox, Flip Diving, FX, Gallery, Google, Messages, Music, Notepad, Play Games, Play Store, Recorder, Settings, WhatsApp, YouTube and many LineageOS/AOSP and popular apps; every unmapped app keeps its real adaptive icon, and work-profile apps get a badge.
 
 ### Settings and extras
-- Rounded panels for Appearance (Auto/Light/Dark), time/date toggle, themed icons, wallpaper picker, dock management/size/offset/recents, add page, reset layout, Android widgets via `AppWidgetHost` (user-approved binding, placement, resize, move, remove), icon packs (ADW `appfilter.xml` packs, original fallback, reset), and strict JSON backup export/import through the system document picker.
-- No Control Center or App Switcher overlays yet; the latest reference's Home and App Library screens are implemented.
+- Rounded panels for Appearance (Auto/Light/Dark, accent color — follows wallpaper or 7 fixed colors — and app icon size), time/date toggle, themed icons, wallpaper picker (scrollable 12-wallpaper grid plus device image), dock management/size/offset/recents, Control Center and App Switcher shortcuts, home widget row toggle and page choice, add page, reset layout, Android widgets via `AppWidgetHost` (user-approved binding, placement, resize, move, remove), icon packs (ADW `appfilter.xml` packs, original fallback, reset), and strict JSON backup export/import through the system document picker (including accent, widget page and icon size).
 
 ## Permissions and privacy
 
 - `ACCESS_NETWORK_STATE` — custom status line connectivity glyph.
 - `INTERNET` — **optional weather widget only**: one HTTPS request to `ipapi.co` (or `ipwho.is` fallback) and `api.open-meteo.com` when the cache is older than 30 minutes or the widget is tapped. Results are cached locally; failures are silent and offline use is unaffected.
+- `REQUEST_DELETE_PACKAGES` — normal permission used to show Android's uninstall confirmation from the launcher.
+- `READ_CALENDAR` — optional runtime permission requested only when tapping the Calendar widget; used to show today's events and never leaves the device.
+- `READ_MEDIA_IMAGES` / `READ_MEDIA_VISUAL_USER_SELECTED` (Android 13+) and `READ_EXTERNAL_STORAGE` (≤ Android 12) — optional runtime permission requested only when tapping the Photos widget; used to show the latest photo thumbnail locally.
 - No analytics, ads, Firebase, crash reporting, accounts, background services, alarms or polling. `allowBackup=false`; only `LauncherActivity` is exported.
 - Remove the weather network calls if a strictly zero-network build is required: delete `WeatherRepository.fetch()` usage in `LauncherActivity.refreshWeatherIfNeeded` and the `INTERNET` permission; the widget then shows cached or placeholder weather.
 
@@ -74,10 +80,11 @@ Device audit and performance scripts for the real LineageOS tablet are in `scrip
 ## Known limitations
 
 - Physical LineageOS 24 / Android 17 tablet verification is manual by the user; no device test has been run from this workspace.
-- Control Center and Multitasking/App Switcher screens from the mockup are not implemented yet.
+- The App Switcher shows recent apps opened from this launcher and stylised preview cards, not live system screenshots.
+- Control Center brightness and auto-rotate writes fall back to the launcher window or system display settings when `WRITE_SETTINGS` is not granted; Wi-Fi, Bluetooth and Airplane tiles open Android's own panels.
 - Weather depends on public HTTPS endpoints; offline it shows cached or placeholder values.
 - Category assignments are offline heuristics; some apps may land in "Other". Search and All category pages still list everything.
-- Widgets use a per-page horizontal shelf; widget ids are device-bound and not exported in backups. Shortcut rows use the app icon as fallback.
+- Android widgets placed with Add widget sit in a per-page horizontal shelf next to the home widget row; widget ids are device-bound and not exported in backups. Shortcut rows use the app icon as fallback.
 - Release signing in CI was ephemeral unless repository secrets are configured; the current workflow builds debug only.
 
 ## License

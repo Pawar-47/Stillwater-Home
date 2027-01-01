@@ -3,7 +3,6 @@ package app.tabletlauncher;
 import android.Manifest;
 import android.app.Activity;
 import android.annotation.SuppressLint;
-import android.app.AlarmClock;
 import android.app.PendingIntent;
 import android.appwidget.AppWidgetHost;
 import android.appwidget.AppWidgetManager;
@@ -38,6 +37,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.UserHandle;
+import android.provider.AlarmClock;
 import android.provider.CalendarContract;
 import android.provider.Settings;
 import android.view.DragEvent;
@@ -315,7 +315,7 @@ public final class LauncherActivity extends Activity implements UiHost, AppLibra
         statusHeader.setFocusable(true);
         statusHeader.setOnClickListener(v -> openControlCenter());
         statusHeader.setOnLongClickListener(v -> {
-            performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
+            v.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
             openAppSwitcher();
             return true;
         });
