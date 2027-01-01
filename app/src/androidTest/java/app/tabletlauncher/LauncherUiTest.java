@@ -87,7 +87,7 @@ public class LauncherUiTest {
     }
 
     @Test
-    public void rotationKeepsLauncherUsable() {
+    public void rotationKeepsLauncherUsable() throws Exception {
         UiDevice device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation());
         try (ActivityScenario<LauncherActivity> scenario = ActivityScenario.launch(LauncherActivity.class)) {
             assertNotNull(device.wait(Until.findObject(By.desc("Open app library")), 10000));
