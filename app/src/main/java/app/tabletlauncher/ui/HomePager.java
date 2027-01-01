@@ -13,19 +13,20 @@ import java.util.List;
 
 import app.tabletlauncher.model.HomeItem;
 
-/** Lightweight horizontal home pager with fling, snap and lazy page building. */
+/** Lightweight horizontal pager: optional dashboard page + lazy app-grid pages. */
 public final class HomePager extends ViewGroup {
     public interface OnPageChangedListener {
         void onPageChanged(int page, int pageCount);
     }
 
-    private final List<PageGridView> pages = new ArrayList<>();
+    private final List<View> pages = new ArrayList<>();
     private final Scroller scroller;
     private final int touchSlop;
     private final int minimumVelocity;
     private final int maximumVelocity;
     private UiHost host;
     private OnPageChangedListener listener;
+    private View dashboardPage;
     private int currentPage;
     private int pageWidth;
     private boolean dragging;
@@ -33,7 +34,6 @@ public final class HomePager extends ViewGroup {
     private float downY;
     private float lastX;
     private VelocityTracker velocityTracker;
-    private long lastTouchTime;
 
     public HomePager(Context context) {
         super(context);
@@ -54,9 +54,25 @@ public final class HomePager extends ViewGroup {
         this.listener = listener;
     }
 
+    /** Sets the always-first dashboard page (null removes it). Call before setPages. */
+    public void setDashboardPage(View view) {
+        dashboardPage = view;
+    }
+
+    public boolean hasDashboard() {
+        return dashboardPage != null;
+    }
+
     public void setPages(List<List<HomeItem>> newPages, int requestedPage) {
         removeAllViews();
         pages.clear();
+        if (dashboardPage != null) {
+            if (dashboardPage.getParent() instanceof ViewGroup) {
+                ((ViewGroup) dashboardPage.getParent()).removeView(dashboardPage);
+            }
+            addView(dashboardPage);
+            pages.add(dashboardPage);
+        }
         for (int i = 0; i < newPages.size(); i++) {
             PageGridView grid = new PageGridView(getContext());
             grid.setHost(host);
@@ -79,6 +95,10 @@ public final class HomePager extends ViewGroup {
         return pages.size();
     }
 
+    public int dashboardOffset() {
+        return dashboardPage != null ? 1 : 0;
+    }
+
     public int currentPage() {
         return currentPage;
     }
@@ -87,35 +107,41 @@ public final class HomePager extends ViewGroup {
         if (pages.isEmpty()) {
             return null;
         }
-        return pages.get(Ui.clamp(currentPage, 0, pages.size() - 1));
+        View page = pages.get(Ui.clamp(currentPage, 0, pages.size() - 1));
+        return page instanceof PageGridView ? (PageGridView) page : null;
     }
 
     public PageGridView gridAt(int index) {
         if (index < 0 || index >= pages.size()) {
             return null;
         }
-        return pages.get(index);
+        View page = pages.get(index);
+        return page instanceof PageGridView ? (PageGridView) page : null;
     }
 
     public int capacity() {
-        for (PageGridView grid : pages) {
-            if (grid.capacity() > 0) {
-                return grid.capacity();
+        for (View page : pages) {
+            if (page instanceof PageGridView) {
+                PageGridView grid = (PageGridView) page;
+                if (grid.capacity() > 0) {
+                    return grid.capacity();
+                }
             }
         }
         return 18;
     }
 
     public int desiredRows() {
-        if (pages.isEmpty()) {
-            return 3;
-        }
         return PageGridView.designRowsFor(Math.max(1, pageWidth), Math.max(1, getHeight()), getContext());
     }
 
     public void ensureAround(int page) {
         for (int i = 0; i < pages.size(); i++) {
-            PageGridView grid = pages.get(i);
+            View view = pages.get(i);
+            if (!(view instanceof PageGridView)) {
+                continue;
+            }
+            PageGridView grid = (PageGridView) view;
             if (Math.abs(i - page) <= 1) {
                 grid.ensureBuilt();
             } else if (grid.isBuilt()) {
@@ -166,7 +192,7 @@ public final class HomePager extends ViewGroup {
         pageWidth = width;
         int exactWidth = MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY);
         int exactHeight = MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY);
-        for (PageGridView page : pages) {
+        for (View page : pages) {
             page.measure(exactWidth, exactHeight);
         }
         setMeasuredDimension(width, height);
@@ -184,17 +210,12 @@ public final class HomePager extends ViewGroup {
         if (!dragging) {
             scrollTo(currentPage * pageWidth, 0);
         }
-        int target = currentPage * pageWidth;
-        if (getScrollX() != target && !dragging && scroller.isFinished()) {
-            scrollTo(target, 0);
-        }
     }
 
     @Override
     public void computeScroll() {
         if (scroller.computeScrollOffset()) {
-            int x = scroller.getCurrX();
-            scrollTo(x, 0);
+            scrollTo(scroller.getCurrX(), 0);
             postInvalidateOnAnimation();
         }
     }
@@ -211,7 +232,6 @@ public final class HomePager extends ViewGroup {
                 downY = event.getY();
                 lastX = downX;
                 dragging = false;
-                lastTouchTime = event.getEventTime();
                 if (!scroller.isFinished()) {
                     scroller.abortAnimation();
                     dragging = true;
@@ -321,9 +341,13 @@ public final class HomePager extends ViewGroup {
     }
 
     public void onTrimMemory() {
-        for (PageGridView page : pages) {
-            if (page.pageIndex() != currentPage && Math.abs(page.pageIndex() - currentPage) > 1) {
-                page.release();
+        for (int i = 0; i < pages.size(); i++) {
+            View view = pages.get(i);
+            if (view instanceof PageGridView) {
+                PageGridView grid = (PageGridView) view;
+                if (Math.abs(i - currentPage) > 1) {
+                    grid.release();
+                }
             }
         }
     }

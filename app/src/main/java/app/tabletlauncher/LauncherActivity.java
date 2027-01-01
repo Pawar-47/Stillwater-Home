@@ -22,6 +22,7 @@ import android.graphics.ColorFilter;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.PixelFormat;
+import android.graphics.Rect;
 import android.graphics.Shader;
 import android.graphics.drawable.Drawable;
 import android.net.ConnectivityManager;
@@ -74,6 +75,7 @@ import app.tabletlauncher.model.WidgetItem;
 import app.tabletlauncher.ui.ActionSheet;
 import app.tabletlauncher.ui.AppLibraryOverlay;
 import app.tabletlauncher.ui.BackdropCache;
+import app.tabletlauncher.ui.DashboardView;
 import app.tabletlauncher.ui.DockView;
 import app.tabletlauncher.ui.DragSource;
 import app.tabletlauncher.ui.FolderPanel;
@@ -95,7 +97,7 @@ import app.tabletlauncher.ui.WidgetCardView;
 
 /** Native, offline HOME activity: paged grid, dock, folders, App Library, widgets and backup. */
 public final class LauncherActivity extends Activity implements UiHost, AppLibraryOverlay.Listener,
-        SettingsPanel.Listener, WallpaperPanel.Listener, IconPackPanel.Listener {
+        SettingsPanel.Listener, WallpaperPanel.Listener, IconPackPanel.Listener, DashboardView.Host {
 
     private static final int WIDGET_HOST_ID = 0x5357;
     private static final int REQUEST_PICK_WALLPAPER = 4401;
@@ -133,6 +135,7 @@ public final class LauncherActivity extends Activity implements UiHost, AppLibra
     private HorizontalScrollView widgetShelf;
     private LinearLayout widgetShelfRow;
     private HomePager pager;
+    private DashboardView dashboardView;
     private PageIndicatorView pageIndicator;
     private DockView dockView;
     private int insetLeft;
@@ -265,6 +268,8 @@ public final class LauncherActivity extends Activity implements UiHost, AppLibra
         pager = new HomePager(this);
         pager.setId(R.id.home_pager);
         pager.setHost(this);
+        dashboardView = new DashboardView(this, this);
+        pager.setDashboardPage(dashboardView);
         pager.setOnPageChangedListener((page, count) -> {
             savedCurrentPage = page;
             if (pageIndicator != null) {
@@ -413,6 +418,9 @@ public final class LauncherActivity extends Activity implements UiHost, AppLibra
         }
         registerStatusReceiver();
         statusHeader.refresh();
+        if (dashboardView != null) {
+            dashboardView.refreshDynamic();
+        }
         if (!appsLoaded || packageDirty || discoveryFailed) {
             packageDirty = false;
             discoveryFailed = false;
@@ -471,6 +479,10 @@ public final class LauncherActivity extends Activity implements UiHost, AppLibra
             return;
         }
         if (root != null) {
+            if (libraryOverlay != null) {
+                dismissLibraryNow();
+                resetLibraryReturnFlags();
+            }
             root.requestApplyInsets();
             root.post(() -> {
                 if (destroyed) {
@@ -478,6 +490,9 @@ public final class LauncherActivity extends Activity implements UiHost, AppLibra
                 }
                 statusHeader.setShowClockDate(prefs.showClock());
                 statusHeader.refresh();
+                if (dashboardView != null) {
+                    dashboardView.updateConfiguration();
+                }
                 applyThemeToUi(false);
                 applyInsetsToUi();
                 updateDock();
@@ -598,6 +613,9 @@ public final class LauncherActivity extends Activity implements UiHost, AppLibra
         }
         if (old != null && old != swatch) {
             old.recycle();
+        }
+        if (dashboardView != null) {
+            dashboardView.refreshDynamic();
         }
     }
 
@@ -836,6 +854,9 @@ public final class LauncherActivity extends Activity implements UiHost, AppLibra
         rebuildHomeToPage(savedCurrentPage);
         updateDock();
         startIconPackLoadIfNeeded();
+        if (dashboardView != null) {
+            dashboardView.refreshIcons();
+        }
     }
 
     private LauncherLayout createSeededLayout() {
@@ -963,6 +984,8 @@ public final class LauncherActivity extends Activity implements UiHost, AppLibra
         if (iconMode.startsWith("pack:")) {
             toast("Loading icon pack…");
             startIconPackLoadIfNeeded();
+        } else if (dashboardView != null) {
+            dashboardView.refreshIcons();
         }
     }
 
@@ -973,6 +996,9 @@ public final class LauncherActivity extends Activity implements UiHost, AppLibra
         iconLoader.setActivePack(null);
         iconLoader.clear();
         rebuildHomeToPage(savedCurrentPage);
+        if (dashboardView != null) {
+            dashboardView.refreshIcons();
+        }
         toast("Default icons restored.");
     }
 
@@ -990,13 +1016,33 @@ public final class LauncherActivity extends Activity implements UiHost, AppLibra
         for (int p = 0; p < layout.pageCount(); p++) {
             pages.add(new ArrayList<>(layout.pageItems(p)));
         }
-        int page = Ui.clamp(requestedPage, 0, Math.max(0, pages.size() - 1));
+        int totalPages = pages.size() + pager.dashboardOffset();
+        int page = Ui.clamp(requestedPage, 0, Math.max(0, totalPages - 1));
         savedCurrentPage = page;
-        if (pageIndicator != null) {
-            pageIndicator.setPage(page, pages.size());
-        }
         pager.setPages(pages, page);
         updateWidgetShelf();
+    }
+
+    private int pagerPageForLayout(int layoutPage) {
+        return Ui.clamp(layoutPage, 0, Math.max(0, layout.pageCount() - 1)) + pager.dashboardOffset();
+    }
+
+    private int currentLayoutPage() {
+        if (pager == null) {
+            return 0;
+        }
+        int layoutPage = pager.currentPage() - pager.dashboardOffset();
+        return Ui.clamp(layoutPage, 0, Math.max(0, layout.pageCount() - 1));
+    }
+
+    private int shelfLayoutPage() {
+        if (pager == null) {
+            return -1;
+        }
+        if (pager.hasDashboard() && pager.currentPage() == 0) {
+            return -1;
+        }
+        return pager.currentPage() - pager.dashboardOffset();
     }
 
     private void updateDock() {
@@ -1039,8 +1085,12 @@ public final class LauncherActivity extends Activity implements UiHost, AppLibra
         if (widgetShelf == null || widgetShelfRow == null || pager == null) {
             return;
         }
-        int page = pager.currentPage();
+        int page = shelfLayoutPage();
         widgetShelfRow.removeAllViews();
+        if (page < 0) {
+            widgetShelf.setVisibility(View.GONE);
+            return;
+        }
         List<WidgetItem> widgets = layout.widgetsOnPage(page);
         if (widgets.isEmpty()) {
             widgetShelf.setVisibility(View.GONE);
@@ -1139,6 +1189,10 @@ public final class LauncherActivity extends Activity implements UiHost, AppLibra
         }
         rebuildHomeToPage(savedCurrentPage);
         updateDock();
+        if (dashboardView != null) {
+            dashboardView.updateConfiguration();
+            dashboardView.refreshDynamic();
+        }
     }
 
     // ---------------------------------------------------------------- window insets / status receiver
@@ -1161,6 +1215,9 @@ public final class LauncherActivity extends Activity implements UiHost, AppLibra
                                 || status == android.os.BatteryManager.BATTERY_STATUS_FULL);
                     }
                     statusHeader.refresh();
+                    if (dashboardView != null) {
+                        dashboardView.refreshDynamic();
+                    }
                 } else if (Intent.ACTION_TIME_TICK.equals(action)) {
                     int dayKey = currentDayKey();
                     if (dayKey != lastDayKey) {
@@ -1171,6 +1228,9 @@ public final class LauncherActivity extends Activity implements UiHost, AppLibra
                         rebuildHomeToPage(savedCurrentPage);
                     }
                     statusHeader.refresh();
+                    if (dashboardView != null) {
+                        dashboardView.refreshDynamic();
+                    }
                 } else {
                     statusHeader.refresh();
                 }
@@ -1232,6 +1292,9 @@ public final class LauncherActivity extends Activity implements UiHost, AppLibra
             recents.record(app.key);
             if (prefs.showRecents()) {
                 updateDock();
+            }
+            if (dashboardView != null) {
+                dashboardView.refreshDynamic();
             }
         } catch (Exception e) {
             toast("App is unavailable.");
@@ -1362,7 +1425,7 @@ public final class LauncherActivity extends Activity implements UiHost, AppLibra
     }
 
     private void addAppToHomeFromMenu(AppEntry app) {
-        int page = pager.currentPage();
+        int page = currentLayoutPage();
         int capacity = currentPageCapacity();
         int targetPage = page;
         if (layout.pageItems(page).size() >= capacity) {
@@ -1384,7 +1447,7 @@ public final class LauncherActivity extends Activity implements UiHost, AppLibra
         }
         if (layout.addAppToPage(app.key, targetPage, Integer.MAX_VALUE)) {
             persistLayout();
-            rebuildHomeToPage(targetPage);
+            rebuildHomeToPage(pagerPageForLayout(targetPage));
             toast("Added to Home.");
         } else {
             toast("This app is already on Home.");
@@ -1429,7 +1492,7 @@ public final class LauncherActivity extends Activity implements UiHost, AppLibra
             actions.add(ActionSheet.Action.of("Page " + (p + 1), () -> {
                 if (layout.moveNodeToPage(nodeId, target, Integer.MAX_VALUE)) {
                     persistLayout();
-                    rebuildHomeToPage(target);
+                    rebuildHomeToPage(pagerPageForLayout(target));
                 }
             }));
         }
@@ -1437,7 +1500,7 @@ public final class LauncherActivity extends Activity implements UiHost, AppLibra
             actions.add(ActionSheet.Action.of("New page", () -> {
                 if (layout.moveNodeToNewPage(nodeId)) {
                     persistLayout();
-                    rebuildHomeToPage(layout.pageCount() - 1);
+                    rebuildHomeToPage(pagerPageForLayout(layout.pageCount() - 1));
                 }
             }));
         }
@@ -1454,7 +1517,7 @@ public final class LauncherActivity extends Activity implements UiHost, AppLibra
                 return;
             }
             persistLayout();
-            rebuildHomeToPage(index);
+            rebuildHomeToPage(pagerPageForLayout(index));
         }));
         actions.add(ActionSheet.Action.of("Choose wallpaper", this::openWallpaperPanel));
         actions.add(ActionSheet.Action.of("Home settings", this::openSettingsPanel));
@@ -1978,7 +2041,7 @@ public final class LauncherActivity extends Activity implements UiHost, AppLibra
             return;
         }
         persistLayout();
-        rebuildHomeToPage(index);
+        rebuildHomeToPage(pagerPageForLayout(index));
         toast("Page added.");
     }
 
@@ -2072,7 +2135,7 @@ public final class LauncherActivity extends Activity implements UiHost, AppLibra
             return;
         }
         pendingWidgetId = id;
-        pendingWidgetPage = pager == null ? 0 : pager.currentPage();
+        pendingWidgetPage = currentLayoutPage();
         Intent intent = new Intent(this, WidgetPickerActivity.class);
         intent.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id);
         intent.putExtra(WidgetPickerActivity.EXTRA_PAGE, pendingWidgetPage);
@@ -2137,8 +2200,8 @@ public final class LauncherActivity extends Activity implements UiHost, AppLibra
             int targetPage = Ui.clamp(page, 0, layout.pageCount() - 1);
             if (layout.addWidget(id, targetPage, widthDp, heightDp)) {
                 persistLayout();
-                savedCurrentPage = targetPage;
-                rebuildHomeToPage(targetPage);
+                savedCurrentPage = pagerPageForLayout(targetPage);
+                rebuildHomeToPage(savedCurrentPage);
             } else {
                 safeDeleteWidgetId(id);
                 toast("Widget limit reached.");
@@ -2367,6 +2430,99 @@ public final class LauncherActivity extends Activity implements UiHost, AppLibra
                 ? " app that is not installed was omitted." : " apps that are not installed were omitted.")
                 : "Pages, folders, dock and preferences were restored.";
         new MessagePanel(this, "Backup restored", message, "Done").show();
+    }
+
+    // ---------------------------------------------------------------- dashboard host
+
+    @Override
+    public void openLibrarySearch() {
+        openLibraryOverlay(AppLibraryOverlay.Mode.BROWSE, null, false, false);
+        if (libraryOverlay != null) {
+            libraryOverlay.post(() -> {
+                if (libraryOverlay != null) {
+                    libraryOverlay.focusSearch();
+                }
+            });
+        }
+    }
+
+    @Override
+    public void openWallpaperPicker() {
+        openWallpaperPanel();
+    }
+
+    @Override
+    public void launchApp(AppEntry app) {
+        launch(app);
+    }
+
+    @Override
+    public AppEntry findInstalled(String... packages) {
+        if (packages == null) {
+            return null;
+        }
+        for (String packageName : packages) {
+            AppEntry fallback = null;
+            for (AppEntry app : apps) {
+                if (!app.packageName.equals(packageName)) {
+                    continue;
+                }
+                if (!app.workProfile) {
+                    return app;
+                }
+                if (fallback == null) {
+                    fallback = app;
+                }
+            }
+            if (fallback != null) {
+                return fallback;
+            }
+        }
+        return null;
+    }
+
+    @Override
+    public List<AppEntry> recentApps(int limit) {
+        List<AppEntry> result = new ArrayList<>();
+        for (String key : recents.recents()) {
+            AppEntry app = appIndex.get(key);
+            if (app != null && !result.contains(app)) {
+                result.add(app);
+                if (result.size() >= limit) {
+                    break;
+                }
+            }
+        }
+        return result;
+    }
+
+    @Override
+    public void drawCurrentWallpaper(Canvas canvas, float width, float height) {
+        Bitmap custom = wallpaperView == null ? null : wallpaperView.customBitmap();
+        if (custom != null && !custom.isRecycled()) {
+            int bw = custom.getWidth();
+            int bh = custom.getHeight();
+            float viewAspect = width / Math.max(1f, height);
+            float bitmapAspect = bw / (float) bh;
+            int cw;
+            int ch;
+            if (bitmapAspect > viewAspect) {
+                ch = bh;
+                cw = Math.max(1, Math.round(bh * viewAspect));
+            } else {
+                cw = bw;
+                ch = Math.max(1, Math.round(bw / viewAspect));
+            }
+            int left = (bw - cw) / 2;
+            int top = (bh - ch) / 2;
+            Rect src = new Rect(left, top, left + cw, top + ch);
+            Rect dst = new Rect(0, 0, Math.max(1, Math.round(width)), Math.max(1, Math.round(height)));
+            Paint paint = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.DITHER_FLAG);
+            canvas.drawBitmap(custom, src, dst, paint);
+        } else {
+            WallpaperRenderer.draw(canvas, width, height,
+                    wallpaperView == null ? WallpaperRenderer.LAKE_DUSK : wallpaperView.style());
+        }
     }
 
     // ---------------------------------------------------------------- small helpers
