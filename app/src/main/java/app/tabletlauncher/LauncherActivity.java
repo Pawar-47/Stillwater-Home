@@ -103,6 +103,7 @@ import app.tabletlauncher.ui.StatusHeaderView;
 import app.tabletlauncher.ui.TextPromptPanel;
 import app.tabletlauncher.ui.Ui;
 import app.tabletlauncher.ui.UiHost;
+import app.tabletlauncher.ui.WallpaperImages;
 import app.tabletlauncher.ui.WallpaperPanel;
 import app.tabletlauncher.ui.WallpaperRenderer;
 import app.tabletlauncher.ui.WallpaperView;

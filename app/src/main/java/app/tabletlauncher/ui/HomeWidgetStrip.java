@@ -248,9 +248,31 @@ public final class HomeWidgetStrip extends LinearLayout {
         if (event.getPointerCount() > 1) {
             card.cancelLongPress();
         }
-        if (scaleDetector != null) {
-            scaleDetector.onTouchEvent(event);
+    }
+
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent ev) {
+        if (ev.getActionMasked() == MotionEvent.ACTION_DOWN) {
+            suppressClick = false;
         }
+        if (ev.getPointerCount() > 1) {
+            if (clockCard != null) {
+                clockCard.cancelLongPress();
+            }
+            if (weatherCard != null) {
+                weatherCard.cancelLongPress();
+            }
+            if (calendarCard != null) {
+                calendarCard.cancelLongPress();
+            }
+            if (photosCard != null) {
+                photosCard.cancelLongPress();
+            }
+        }
+        if (scaleDetector != null) {
+            scaleDetector.onTouchEvent(ev);
+        }
+        return super.dispatchTouchEvent(ev);
     }
 
     boolean consumeSuppressedClick() {
