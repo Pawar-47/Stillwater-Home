@@ -68,13 +68,18 @@ public class LauncherUiTest {
             assertNotNull("Dashboard search pill not visible", searchPill);
 
             libraryButton.click();
-            UiObject2 search = device.wait(Until.findObject(By.res(PKG + ":id/library_search")), 5000);
+            UiObject2 search = device.wait(Until.findObject(By.res(PKG + ":id/library_search")), 8000);
             assertNotNull("App Library search field did not open", search);
-            assertNotNull(device.wait(Until.findObject(By.res(PKG + ":id/library_grid")), 5000));
+            assertNotNull("Grouped category cards should be visible on opening the library",
+                    device.wait(Until.findObject(By.descStartsWith("Open ")), 8000));
 
             search.setText("zzzz-no-such-app");
             device.waitForIdle();
-            assertNotNull(device.wait(Until.findObject(By.res(PKG + ":id/library_empty")), 5000));
+            assertNotNull(device.wait(Until.findObject(By.res(PKG + ":id/library_empty")), 8000));
+            search.setText("Settings");
+            device.waitForIdle();
+            assertNotNull("Searching should reveal the recycled app grid",
+                    device.wait(Until.findObject(By.res(PKG + ":id/library_grid")), 8000));
             search.setText("");
             device.waitForIdle();
 

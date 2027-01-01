@@ -1,29 +1,144 @@
 # Stillwater Home
 
-Reflects the current source tree; Android only.
+An original, offline, ultra-lightweight **Android HOME launcher for tablets**, designed to make an inexpensive 3 GB RAM tablet running LineageOS 24 / Android 17 feel like a premium iPadOS/macOS-inspired device. It is a real native launcher, not a mockup: installed apps are discovered and launched through Android's `LauncherApps` APIs, layouts are persistent, package changes are observed, folders/dock/widgets/icon packs/backups are functional.
 
-## Purpose
-A small offline HOME app that lists launcher activities, opens applications, persists a home selection and favorites, and offers an app search dialog.
+- **No runtime dependencies** — Java 17, native Android Views and platform APIs only.
+- **No internet permission** — no network calls, analytics, ads, Firebase, crash reporting or background services.
+- **Only one normal permission**: `ACCESS_NETWORK_STATE`, used to draw the Wi-Fi/mobile status glyph.
+- **Release-signed APK** published on the [Releases page](https://github.com/Pawar-47/Tablet-Launcher/releases) after the CI tablet-emulator verification passes.
 
-## Components
-| Component | Path | Responsibility |
-| --- | --- | --- |
-| HOME activity | `app/src/main/java/app/tabletlauncher/LauncherActivity.java` | Native Views, activity discovery, app launching, preferences, dock, dialogs, wallpaper selection and package callbacks |
-| Android project | `settings.gradle.kts`, `app/build.gradle.kts` | One application module, Java 17, platform-only runtime |
-| HOME declaration | `app/src/main/AndroidManifest.xml` | HOME and launcher entry filters plus package query declarations |
+## Design
 
-## Data flow
-At activity creation, layout preferences are read, the native View hierarchy is built, and `LauncherApps.getActivityList` runs on a single worker. Results are label-sorted, shown on the UI thread, and package callbacks trigger rediscovery. Activity launches use `LauncherApps.startMainActivity`. Layout/favorite changes persist as JSON strings in private SharedPreferences.
+Two interface references drove the visual direction:
 
-## Decisions
-- Java Views and Android APIs only; no third-party runtime dependencies or internet permission.
-- Package visibility uses explicit launcher/HOME queries; verify actual Android 17 behavior on target before claiming completeness.
-- App widget hosting and external icon packs are deliberately omitted from this first runtime to protect the 3 GB memory budget.
-- Original vector-style lake scenery is drawn in Java instead of bundling large copyrighted or generated image assets.
-- No signing secrets are checked in. Release builds are minified but unsigned until a local signing configuration is supplied.
+1. **Home with widgets:** a scenic pastel alpine-lake wallpaper, understated status line (time/date left, Wi-Fi/battery percentage right), translucent search pill, live offline widget dashboard (analog clock, browsable month calendar, battery ring, Quick Tools shortcuts, wallpaper preview, storage usage, recent apps), floating frosted dock, page dots, and an app-grid page for every home page of icons.
+2. **Grouped All Apps screen:** full-screen frosted App Library with a search pill, category chips (All, Communication, Entertainment, Tools, Google, Social, Productivity, Games, Media, Others), grouped 2×2 category cards, category pages with an alphabetical grid, and an A–Z scrubber.
 
-## Build and install
-Open the root Gradle project in Android Studio, sync, then run `assembleDebug`. Set “Stillwater Home” in system Settings → Default apps → Home app (wording varies). A release build requires a private project signing configuration not present here.
+The original first-reference layout — full-screen wallpaper with a spacious six-column icon grid, labels, page indicators and floating dock — is the app page you reach by swiping left from the dashboard. Every installed app, including all LineageOS/AOSP system apps and user-installed apps, is shown with its real Android icon by default; the original themed icons apply to supported system and popular apps (Browser, Calculator, Calendar, Camera, ChatGPT, Clock, Files, Firefox, Flip Diving, FX, Gallery, Google, Messages, Music, Notepad, Play Games, Play Store, Recorder, Settings, WhatsApp, YouTube and more) and fall back to original adaptive icons for unmapped apps.
 
-## Not verified / known limitations
-No connected tablet or emulator was available in this session, and no Gradle execution tool is exposed here. Do not treat physical-device behavior, build success, RAM use, Android 17 compatibility or measurements as verified. Current implementation does not yet include icon theme mapping, true drag-and-drop placement/reordering, comprehensive folder editing, light/dark treatment, AppWidgetHost, icon pack selection, or backup/restore. The custom wallpaper path currently decodes in drawing and is not safely downsampled/cached; avoid selecting very large images until corrected. The underlying system picker can return a URI without persistable permission on some fallback routes. Release artifact and signing are not produced.
+All icons, wallpapers and UI glyphs are original artworks drawn in code. No Apple or third-party icon files are bundled.
+
+## Features
+
+- Native HOME activity (`MAIN`/`HOME`/`DEFAULT`) with correct app launching, package-added/removed/changed handling, adaptive icon rendering, profile badges for secondary users, shortcuts, app info and uninstall where permitted.
+- Persistent home pages seeded from installed apps; adaptive grid based on measured window size (6 columns landscape tablet, 5 portrait tablet, 4 compact).
+- Drag-and-drop: reorder icons, drag across pages via edge hover, drop an app onto another app to create a folder, drop onto a folder to add, merge folders, drag apps out of the dock, reorder dock favorites. Non-drag alternatives are in the accessible long-press action panels ("Move to page…", "Move out of Folder", "Move left/right", "Add to Home/Dock", etc.). Cancelled drags never mutate the layout.
+- Folders: floating editor with rename, add apps, move out, ungroup, drag reorder, tap-to-move-out edit mode, persisted contents.
+- Dock: pin/reorder/remove favorites (up to 8, adapts to width), adjustable size (80–120%) and bottom offset (0–48 dp), optional locally launched recents, separators, integrated 3×3 App Library button. The dock tint uses one cached 64×40 blurred swatch per wallpaper with a translucent overlay — never continuous blur.
+- Wallpapers: four original Canvas-drawn scenic wallpapers plus a device image from the system document picker. Custom images are downsampled off the main thread (RGB_565), saved privately and never require a long-lived URI permission.
+- Settings panel: appearance (Auto/Light/Dark), time/date status line toggle, themed-icon toggle, wallpaper picker, dock pinning/size/offset/recents, add page, reset layout, add Android widget, icon style/packs, backup export/import.
+- Android widgets (`AppWidgetHost`): user-approved binding, placement on the current page, resize, move between pages, removal, lifecycle-aware listening only while started, cleanup on uninstall/reset/restore.
+- Icon packs: installed ADW-compatible icon packs are discovered locally, parsed off the main thread only for installed components, applied with original-icon fallback, with a reset action.
+- Backup/restore: JSON through the system document picker; strict validation of the entire document before replacing anything; missing apps are omitted and counted; widgets are device-specific and not exported.
+- Accessibility: descriptive content descriptions, 44–48 dp touch targets, TalkBack-friendly menu panels, live announcements for moves, reduced-motion support, hardware keyboard-focusable controls where implemented.
+- Memory: bounded 16 MB icon cache cleared on low-memory callbacks, lazy page tiles, recycled library grids, one small worker thread stopped in `onDestroy`, no polling, no foreground service, no database.
+
+## Requirements and compatibility
+
+| Item | Value |
+| --- | --- |
+| Minimum Android | 8.0 (API 26) |
+| Target / compile SDK | Android 17 / API 37 |
+| Baseline tablet | LineageOS 24 / Android 17, 3 GB RAM |
+| Build tooling | AGP 9.5.3, Gradle 9.6.0, JDK 17 |
+| Architecture | Universal Java/bytecode APK (no native libraries) |
+| Permissions | `ACCESS_NETWORK_STATE` only |
+| App id | `app.tabletlauncher` |
+| Version | 1.0.0 (`versionCode 1`) |
+
+The app was built and tested on an API 37 tablet emulator in CI. No physical LineageOS tablet was connected to this workspace; see [docs/TESTING.md](docs/TESTING.md) and [docs/PERFORMANCE.md](docs/PERFORMANCE.md) for exactly what was and was not verified.
+
+## Install and set as default launcher
+
+### From GitHub Releases
+
+1. Open the [Releases page](https://github.com/Pawar-47/Tablet-Launcher/releases) on the tablet and download `StillwaterHome-1.0.0-release.apk` (SHA-256 checksum is attached as `.sha256`).
+2. Open the downloaded APK (Files/Downloads) and allow installing unknown apps for that app when prompted.
+3. Press Home. Choose **Stillwater Home** and tap **Always**; or set it in **Settings → Apps → Default apps → Home app → Stillwater Home** (wording varies by ROM).
+4. Optionally replace the home screen: long-press Home → Home settings, or use the menu button on the dock's 3×3 library icon.
+
+### With adb (from a computer)
+
+```bash
+adb install -r StillwaterHome-1.0.0-release.apk
+adb shell cmd role add-role-holder --user 0 android.app.role.HOME app.tabletlauncher
+adb shell input keyevent KEYCODE_HOME
+```
+
+If `cmd role` is unavailable on an older ROM: `adb shell cmd package set-home-activity app.tabletlauncher/.LauncherActivity`.
+
+## Using Stillwater Home
+
+- **Swipe left** from the widget dashboard to reach app-grid pages; swipe right to return. The page dots show the current position.
+- **Search pill** on the dashboard opens the App Library with the search field focused.
+- **Dock library button** (3×3 dots) opens the grouped App Library; long-press it for Home settings.
+- **Long-press an app or folder** (or hold, lift without dragging) to open its action panel: Open, Move out of Folder, Add/Remove Dock, Add to Home / Move to page… / Remove from Home, Shortcuts, App info, Uninstall where permitted.
+- **Long-press empty space on an app page** for Add page, Choose wallpaper, Home settings.
+- **Long-press a widget card's top-right "•••" handle** to resize, move between pages or remove it.
+- **App Library:** category chips filter cards; tap an icon in a card to launch the app, tap the card/label to open the category page with its full alphabetical grid; A–Z scrubber jumps within categories or search/category results.
+
+## Build from source
+
+```bash
+./gradlew assembleDebug            # debug APK (includes Demo Alpha/Beta test apps)
+./gradlew assembleRelease          # signed if keystore.properties/env is configured
+./gradlew testDebugUnitTest lintDebug
+```
+
+Open the project root in Android Studio (JDK 17, Android SDK Platform 37.0 and Build Tools 36.0.0 installed) and run `app`. The debug variant adds two harmless demo launcher entries (`Demo Alpha`, `Demo Beta`) used by instrumented tests; the release variant excludes them.
+
+### Release signing
+
+`app/build.gradle.kts` reads a project-managed signing configuration from `keystore.properties` in the project root (git-ignored) or these environment variables: `RELEASE_STORE_FILE`, `RELEASE_STORE_PASSWORD`, `RELEASE_KEY_ALIAS`, `RELEASE_KEY_PASSWORD`.
+
+```bash
+bash scripts/generate-release-keystore.sh signing/release.jks stillwater 'choose-a-strong-password'
+cp keystore.properties.example keystore.properties   # then edit values
+./gradlew assembleRelease
+```
+
+CI signs every release build with a real release key, never the debug key (the workflow verifies the certificate is not `CN=Android Debug`). If repository secrets `RELEASE_KEYSTORE_BASE64`, `RELEASE_STORE_PASSWORD`, `RELEASE_KEY_ALIAS`, `RELEASE_KEY_PASSWORD` are not configured, CI generates an **ephemeral** release key per run so the published APK is still release-signed; configure those secrets for a stable signing identity across upgrades. Signing secrets are never committed. No keystore is present in this repository.
+
+## Verification
+
+GitHub Actions (`.github/workflows/android.yml`) runs:
+
+1. JVM unit tests for layout/folder/dock/widget logic, backup validation, icon theme mappings and App Library categories.
+2. Android Lint, debug + release builds, `assembleDebugAndroidTest`.
+3. Release APK signature verification (`apksigner`, rejects debug certificates).
+4. An API 37 `pixel_c` tablet emulator job: instrumented UI tests (`connectedDebugAndroidTest`) plus `scripts/verify-emulator.sh` covering HOME role, launch/return, rotation, reboot persistence, package/service footprint and startup/memory measurements, with screenshots uploaded as workflow artifacts.
+5. On `main`, publishing the signed release APK to GitHub Releases once the emulator job succeeds.
+
+Run the same checks on your physical LineageOS tablet from a computer with adb:
+
+```bash
+bash scripts/device-audit.sh > device-audit.txt        # SDK/fingerprint/CPU/display/RAM/nav/HOME facts
+bash scripts/device-performance.sh                     # cold/warm launch, idle PSS, frame stats
+```
+
+## Documentation
+
+- [Architecture](docs/ARCHITECTURE.md)
+- [Research and compatibility findings](RESEARCH.md)
+- [Dependencies and licenses](docs/DEPENDENCIES_AND_LICENSES.md)
+- [Design, icon catalogue and reference mapping](docs/DESIGN.md)
+- [Testing evidence](docs/TESTING.md)
+- [Performance report](docs/PERFORMANCE.md)
+- [Skill activation and compliance record](SKILLS.md)
+
+## Known limitations
+
+- Physical 3 GB LineageOS 24 tablet testing and measurement require the user to run the two scripts above with adb; CI evidence is from a tablet emulator (software GPU) and is labelled as such.
+- Category assignments in the App Library are local heuristics from package/label keywords; some third-party apps can land in "Others". The "All" chip and search remain complete.
+- The custom status line is drawn by the launcher while the system status bar is hidden on Home. Transient system bars appear when swiped from the top; dialogs also hide the status bar so the header is not duplicated.
+- Weather and streaming "now playing" widgets from the visual mockup are not faked: the dashboard shows only live offline widgets (clock, calendar, battery, storage, recents, Quick Tools, wallpaper preview). No weather data is fetched because the launcher has no network permission.
+- Android widget placement uses a per-page horizontal shelf rather than free-form resizing on a cell grid. Widget ids are device-bound and are not exported in backups; reset or restore may remove widgets on pages that no longer exist.
+- Icon packs must follow the ADW `appfilter.xml` mapping convention; adaptive/themed pack features vary by pack. Only installed components are parsed.
+- Shortcut rows use the app icon as a fallback rather than per-shortcut icons.
+- When the widget data changes or packages change while the App Library is open, the library list refreshes; category navigation resets on rotation.
+- Release APK signing in CI is ephemeral unless the documented repository secrets are set, so an APK from one run may not upgrade-install over an APK from another run without uninstalling first.
+- First-run home pages seed up to three pages of primary-profile apps; work-profile apps are available in the App Library and can be added to Home manually.
+
+## License
+
+MIT — see [LICENSE](LICENSE). Original vector artwork is part of this project. Installed app icons are read at runtime from the device and are not redistributed.
