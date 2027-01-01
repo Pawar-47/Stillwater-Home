@@ -52,10 +52,13 @@ The app is built and validated by CI (compilation, JVM tests, Android Lint, debu
 
 ### From GitHub Releases
 
-1. Open the [Releases page](https://github.com/Pawar-47/Tablet-Launcher/releases) on the tablet and download `StillwaterHome-1.0.0-release.apk` (SHA-256 checksum is attached as `.sha256`).
-2. Open the downloaded APK (Files/Downloads) and allow installing unknown apps for that app when prompted.
-3. Press Home. Choose **Stillwater Home** and tap **Always**; or set it in **Settings → Apps → Default apps → Home app → Stillwater Home** (wording varies by ROM).
-4. Optionally replace the home screen: long-press Home → Home settings, or use the menu button on the dock's 3×3 library icon.
+1. Open the [Releases page](https://github.com/Pawar-47/Tablet-Launcher/releases) on the tablet and download `StillwaterHome-1.0.0-release.apk` (direct link: [StillwaterHome-1.0.0-release.apk](https://github.com/Pawar-47/Tablet-Launcher/releases/download/v1.0.0/StillwaterHome-1.0.0-release.apk); SHA-256 checksum is attached as `.sha256`).
+2. **If you previously installed the debug test artifact showing "Demo Alpha"**, uninstall "Stillwater Home" first — it was debug-signed and contained temporary demo entries. Release and debug builds have different signing certificates, so Android requires uninstalling one before installing the other.
+3. Open the downloaded release APK (Files/Downloads) and allow installing unknown apps for that app when prompted.
+4. Press Home. Choose **Stillwater Home** and tap **Always**; or set it in **Settings → Apps → Default apps → Home app → Stillwater Home** (wording varies by ROM).
+5. Optionally open Home settings: long-press the dock's 3×3 library icon; or long-press empty Home → Home settings.
+
+The latest debug APK is also available as the `stillwater-debug-apk` artifact of the latest **Android Debug APK** workflow run; the debug APK now contains the same launcher UI without any demo entries.
 
 ### With adb (from a computer)
 
