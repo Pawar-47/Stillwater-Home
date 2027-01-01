@@ -1,5 +1,6 @@
 package app.tabletlauncher.ui;
 
+import android.content.ClipData;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
@@ -13,8 +14,12 @@ import android.graphics.Typeface;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.TextUtils;
+import android.view.DragEvent;
 import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.ScaleGestureDetector;
 import android.view.View;
+import android.view.ViewConfiguration;
 import android.widget.LinearLayout;
 
 import java.text.SimpleDateFormat;
@@ -50,9 +55,25 @@ public final class HomeWidgetStrip extends LinearLayout {
 
         void homeWidgetLongPressed(String cardId);
 
+        void homeWidgetReordered(List<String> order);
+
+        void commitHomeWidgetScale(float scale);
+
         boolean hasCalendarPermission();
 
         boolean hasPhotosPermission();
+    }
+
+    private static final class ScaledSlot {
+        final View view;
+        final LinearLayout.LayoutParams params;
+        final int baseHeightDp;
+
+        ScaledSlot(View view, LinearLayout.LayoutParams params, int baseHeightDp) {
+            this.view = view;
+            this.params = params;
+            this.baseHeightDp = baseHeightDp;
+        }
     }
 
     private final Host host;
@@ -63,11 +84,22 @@ public final class HomeWidgetStrip extends LinearLayout {
     private int accent = Ui.ACCENT;
     private boolean wide;
     private Set<String> enabled = new HashSet<>();
+    private List<String> order = new ArrayList<>();
     private float scale = 1f;
     private ClockCard clockCard;
     private WeatherCard weatherCard;
     private CalendarCard calendarCard;
     private PhotosCard photosCard;
+    private final List<ScaledSlot> slots = new ArrayList<>();
+    private ScaleGestureDetector scaleDetector;
+    private float scaleStart = 1f;
+    private boolean suppressClick;
+    private String dragCardId;
+    private List<String> pendingOrder;
+    private boolean dragMoved;
+    private float dragAnchorX = Float.NaN;
+    private float dragAnchorY = Float.NaN;
+    private int touchSlop;
 
     public HomeWidgetStrip(Context context, Host host) {
         super(context);
@@ -77,6 +109,28 @@ public final class HomeWidgetStrip extends LinearLayout {
         setOrientation(VERTICAL);
         setClipChildren(false);
         setClipToPadding(false);
+        touchSlop = ViewConfiguration.get(context).getScaledTouchSlop();
+        scaleDetector = new ScaleGestureDetector(context, new ScaleGestureDetector.SimpleOnScaleGestureListener() {
+            @Override
+            public boolean onScaleBegin(ScaleGestureDetector detector) {
+                scaleStart = scale;
+                suppressClick = true;
+                return true;
+            }
+
+            @Override
+            public boolean onScale(ScaleGestureDetector detector) {
+                float target = Math.max(0.8f, Math.min(1.3f, scaleStart * detector.getScaleFactor()));
+                applyScale(target);
+                return true;
+            }
+
+            @Override
+            public void onScaleEnd(ScaleGestureDetector detector) {
+                host.commitHomeWidgetScale(scale);
+            }
+        });
+        setOnDragListener((v, event) -> handleWidgetDrag(event));
         weather = WeatherRepository.cached(context);
         wide = isWide();
         readSettings();
@@ -86,6 +140,7 @@ public final class HomeWidgetStrip extends LinearLayout {
     private void readSettings() {
         Prefs prefs = new Prefs(getContext());
         enabled = prefs.homeWidgetCards();
+        order = prefs.homeWidgetOrder();
         scale = prefs.homeWidgetScale();
     }
 
@@ -99,14 +154,16 @@ public final class HomeWidgetStrip extends LinearLayout {
         int shouldAccent = Ui.accent(getContext());
         Prefs prefs = new Prefs(getContext());
         Set<String> shouldEnabled = prefs.homeWidgetCards();
+        List<String> shouldOrder = prefs.homeWidgetOrder();
         float shouldScale = prefs.homeWidgetScale();
         if (shouldWide != wide || shouldDark != dark || shouldAccent != accent
                 || shouldScale != scale || !shouldEnabled.equals(enabled)
-                || getChildCount() == 0) {
+                || !shouldOrder.equals(order) || getChildCount() == 0) {
             wide = shouldWide;
             dark = shouldDark;
             accent = shouldAccent;
             enabled = shouldEnabled;
+            order = shouldOrder;
             scale = shouldScale;
             rebuild();
         }
@@ -132,8 +189,211 @@ public final class HomeWidgetStrip extends LinearLayout {
         }
     }
 
+    private View cardFor(String id) {
+        if ("clock".equals(id)) {
+            return clockCard;
+        }
+        if ("weather".equals(id)) {
+            return weatherCard;
+        }
+        if ("calendar".equals(id)) {
+            return calendarCard;
+        }
+        if ("photos".equals(id)) {
+            return photosCard;
+        }
+        return null;
+    }
+
+    private static float wideWeight(String id) {
+        if ("clock".equals(id)) {
+            return 0.95f;
+        }
+        if ("weather".equals(id)) {
+            return 1.85f;
+        }
+        if ("calendar".equals(id)) {
+            return 1.05f;
+        }
+        return 1.30f;
+    }
+
+    private static float compactWeight(String id) {
+        if ("weather".equals(id)) {
+            return 1.65f;
+        }
+        if ("calendar".equals(id)) {
+            return 1.15f;
+        }
+        return 1.0f;
+    }
+
+    private int scaledHeightPx(int baseHeightDp) {
+        return Ui.dp(getContext(), Math.max(76, Math.round(baseHeightDp * scale)));
+    }
+
+    private void applyScale(float newScale) {
+        scale = Math.max(0.8f, Math.min(1.3f, newScale));
+        for (ScaledSlot slot : slots) {
+            slot.params.height = scaledHeightPx(slot.baseHeightDp);
+            slot.view.setLayoutParams(slot.params);
+        }
+        requestLayout();
+    }
+
+    void handleCardTouch(View card, MotionEvent event) {
+        if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+            suppressClick = false;
+        }
+        if (event.getPointerCount() > 1) {
+            card.cancelLongPress();
+        }
+        if (scaleDetector != null) {
+            scaleDetector.onTouchEvent(event);
+        }
+    }
+
+    boolean consumeSuppressedClick() {
+        if (suppressClick) {
+            suppressClick = false;
+            return true;
+        }
+        return false;
+    }
+
+    void bindWidgetLongPress(View card, String id) {
+        card.setLongClickable(true);
+        card.setOnLongClickListener(v -> {
+            v.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
+            return startWidgetDrag(v, id);
+        });
+    }
+
+    private boolean startWidgetDrag(View card, String id) {
+        try {
+            ClipData data = ClipData.newPlainText("home-widget", id);
+            View.DragShadowBuilder shadow = new View.DragShadowBuilder(card);
+            boolean started = card.startDragAndDrop(data, shadow, id, 0);
+            if (started) {
+                dragCardId = id;
+                dragMoved = false;
+                dragAnchorX = Float.NaN;
+                dragAnchorY = Float.NaN;
+                pendingOrder = null;
+                card.setAlpha(0.45f);
+                return true;
+            }
+            host.homeWidgetLongPressed(id);
+            return true;
+        } catch (Exception e) {
+            host.homeWidgetLongPressed(id);
+            return true;
+        }
+    }
+
+    private boolean handleWidgetDrag(DragEvent event) {
+        Object local = event.getLocalState();
+        if (!(local instanceof String)) {
+            return false;
+        }
+        String id = (String) local;
+        switch (event.getAction()) {
+            case DragEvent.ACTION_DRAG_STARTED:
+                return enabled.contains(id) && order.contains(id);
+            case DragEvent.ACTION_DRAG_ENTERED:
+                return true;
+            case DragEvent.ACTION_DRAG_LOCATION:
+                if (Float.isNaN(dragAnchorX)) {
+                    dragAnchorX = event.getX();
+                    dragAnchorY = event.getY();
+                } else if (Math.hypot(event.getX() - dragAnchorX, event.getY() - dragAnchorY) > touchSlop) {
+                    dragMoved = true;
+                }
+                return true;
+            case DragEvent.ACTION_DROP:
+                String target = nearestCardId(event.getX(), event.getY());
+                if (target != null && !target.equals(id)) {
+                    List<String> reordered = new ArrayList<>(order);
+                    reordered.remove(id);
+                    int targetIndex = reordered.indexOf(target);
+                    if (targetIndex >= 0) {
+                        reordered.add(targetIndex, id);
+                    } else {
+                        reordered.add(id);
+                    }
+                    for (String known : Prefs.HOME_WIDGET_IDS) {
+                        if (!reordered.contains(known)) {
+                            reordered.add(known);
+                        }
+                    }
+                    pendingOrder = reordered;
+                    return true;
+                }
+                return false;
+            case DragEvent.ACTION_DRAG_ENDED:
+                resetAlphas();
+                String dragged = dragCardId != null ? dragCardId : id;
+                dragCardId = null;
+                boolean moved = dragMoved;
+                dragMoved = false;
+                dragAnchorX = Float.NaN;
+                dragAnchorY = Float.NaN;
+                List<String> reorder = pendingOrder;
+                pendingOrder = null;
+                if (reorder != null) {
+                    host.homeWidgetReordered(reorder);
+                } else if (!moved) {
+                    host.homeWidgetLongPressed(dragged);
+                }
+                return true;
+            default:
+                return true;
+        }
+    }
+
+    private void resetAlphas() {
+        if (clockCard != null) {
+            clockCard.setAlpha(1f);
+        }
+        if (weatherCard != null) {
+            weatherCard.setAlpha(1f);
+        }
+        if (calendarCard != null) {
+            calendarCard.setAlpha(1f);
+        }
+        if (photosCard != null) {
+            photosCard.setAlpha(1f);
+        }
+    }
+
+    private String nearestCardId(float x, float y) {
+        int[] selfLoc = new int[2];
+        getLocationInWindow(selfLoc);
+        float px = selfLoc[0] + x;
+        float py = selfLoc[1] + y;
+        String bestId = null;
+        double bestDistance = Double.MAX_VALUE;
+        for (String id : Prefs.HOME_WIDGET_IDS) {
+            View view = cardFor(id);
+            if (view == null || view.getParent() == null) {
+                continue;
+            }
+            int[] loc = new int[2];
+            view.getLocationInWindow(loc);
+            float cx = loc[0] + view.getWidth() / 2f;
+            float cy = loc[1] + view.getHeight() / 2f;
+            double distance = Math.hypot(px - cx, py - cy);
+            if (distance < bestDistance) {
+                bestDistance = distance;
+                bestId = id;
+            }
+        }
+        return bestId;
+    }
+
     private void rebuild() {
         removeAllViews();
+        slots.clear();
         Context context = getContext();
         clockCard = enabled.contains("clock") ? new ClockCard(context) : null;
         weatherCard = enabled.contains("weather") ? new WeatherCard(context, weather) : null;
@@ -143,63 +403,48 @@ public final class HomeWidgetStrip extends LinearLayout {
             int heightDp = Math.round(getResources().getDisplayMetrics().heightPixels
                     / Ui.density(context));
             int baseHeight = Math.max(152, Math.min(190, Math.round(heightDp * 0.236f)));
-            int cardHeightDp = Math.max(110, Math.round(baseHeight * scale));
             LinearLayout row = new LinearLayout(context);
             row.setOrientation(HORIZONTAL);
             row.setGravity(Gravity.CENTER_VERTICAL);
             boolean any = false;
-            if (clockCard != null) {
-                addCard(row, clockCard, 0.95f, cardHeightDp);
-                any = true;
-            }
-            if (weatherCard != null) {
-                addCard(row, weatherCard, 1.85f, cardHeightDp);
-                any = true;
-            }
-            if (calendarCard != null) {
-                addCard(row, calendarCard, 1.05f, cardHeightDp);
-                any = true;
-            }
-            if (photosCard != null) {
-                addCard(row, photosCard, 1.30f, cardHeightDp);
+            for (String id : order) {
+                View card = cardFor(id);
+                if (card == null) {
+                    continue;
+                }
+                addCard(row, card, wideWeight(id), baseHeight);
                 any = true;
             }
             if (any) {
                 addView(row, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
             }
         } else {
-            int firstRowHeight = Math.max(96, Math.round(128 * scale));
-            int secondRowHeight = Math.max(92, Math.round(120 * scale));
-            if (clockCard != null || weatherCard != null) {
-                LinearLayout row1 = new LinearLayout(context);
-                row1.setOrientation(HORIZONTAL);
-                if (clockCard != null) {
-                    addCard(row1, clockCard, 1.0f, firstRowHeight);
+            int baseHeight = 124;
+            LinearLayout row = null;
+            int inRow = 0;
+            for (String id : order) {
+                View card = cardFor(id);
+                if (card == null) {
+                    continue;
                 }
-                if (weatherCard != null) {
-                    addCard(row1, weatherCard, 1.65f, firstRowHeight);
+                if (row == null || inRow >= 2) {
+                    row = new LinearLayout(context);
+                    row.setOrientation(HORIZONTAL);
+                    addView(row, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+                    inRow = 0;
                 }
-                addView(row1, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
-            }
-            if (calendarCard != null || photosCard != null) {
-                LinearLayout row2 = new LinearLayout(context);
-                row2.setOrientation(HORIZONTAL);
-                if (calendarCard != null) {
-                    addCard(row2, calendarCard, 1.15f, secondRowHeight);
-                }
-                if (photosCard != null) {
-                    addCard(row2, photosCard, 1.0f, secondRowHeight);
-                }
-                addView(row2, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+                addCard(row, card, compactWeight(id), baseHeight);
+                inRow++;
             }
         }
     }
 
-    private void addCard(LinearLayout row, View card, float weight, int heightDp) {
+    private void addCard(LinearLayout row, View card, float weight, int baseHeightDp) {
         Context context = getContext();
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, Ui.dp(context, heightDp), weight);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, scaledHeightPx(baseHeightDp), weight);
         params.setMargins(Ui.dp(context, 5), Ui.dp(context, 4), Ui.dp(context, 5), Ui.dp(context, 4));
         row.addView(card, params);
+        slots.add(new ScaledSlot(card, params, baseHeightDp));
     }
 
     public void setWeather(WeatherRepository.Weather updated) {
@@ -279,14 +524,19 @@ public final class HomeWidgetStrip extends LinearLayout {
             textPaint.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
             setClickable(true);
             setFocusable(true);
-            setLongClickable(true);
-            setOnClickListener(v -> host.clockCardTapped());
-            setOnLongClickListener(v -> {
-                v.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
-                host.homeWidgetLongPressed("clock");
-                return true;
+            setOnClickListener(v -> {
+                if (!consumeSuppressedClick()) {
+                    host.clockCardTapped();
+                }
             });
+            bindWidgetLongPress(this, "clock");
             refresh();
+        }
+
+        @Override
+        public boolean onTouchEvent(MotionEvent event) {
+            handleCardTouch(this, event);
+            return super.onTouchEvent(event);
         }
 
         void refresh() {
@@ -383,19 +633,19 @@ public final class HomeWidgetStrip extends LinearLayout {
             float minuteAngle = (now.get(Calendar.MINUTE) + now.get(Calendar.SECOND) / 60f) * 6f;
             float secondAngle = now.get(Calendar.SECOND) * 6f;
             int save = canvas.save();
-            canvas.rotate(-hourAngle, cx, cy);
+            canvas.rotate(hourAngle, cx, cy);
             paint.setColor(ink);
             paint.setStrokeWidth(Math.max(2.2f, face * 0.075f));
             canvas.drawLine(cx, cy, cx, cy - face * 0.45f, paint);
             canvas.restoreToCount(save);
             save = canvas.save();
-            canvas.rotate(-minuteAngle, cx, cy);
+            canvas.rotate(minuteAngle, cx, cy);
             paint.setColor(ink);
             paint.setStrokeWidth(Math.max(1.8f, face * 0.052f));
             canvas.drawLine(cx, cy, cx, cy - face * 0.66f, paint);
             canvas.restoreToCount(save);
             save = canvas.save();
-            canvas.rotate(-secondAngle, cx, cy);
+            canvas.rotate(secondAngle, cx, cy);
             paint.setColor(accent);
             paint.setStrokeWidth(Math.max(1.2f, face * 0.024f));
             canvas.drawLine(cx, cy + face * 0.12f, cx, cy - face * 0.72f, paint);
@@ -419,15 +669,20 @@ public final class HomeWidgetStrip extends LinearLayout {
             data = initial;
             setClickable(true);
             setFocusable(true);
-            setLongClickable(true);
             text.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-            setOnClickListener(v -> host.requestWeatherRefresh());
-            setOnLongClickListener(v -> {
-                v.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
-                host.homeWidgetLongPressed("weather");
-                return true;
+            setOnClickListener(v -> {
+                if (!consumeSuppressedClick()) {
+                    host.requestWeatherRefresh();
+                }
             });
+            bindWidgetLongPress(this, "weather");
             updateDescription();
+        }
+
+        @Override
+        public boolean onTouchEvent(MotionEvent event) {
+            handleCardTouch(this, event);
+            return super.onTouchEvent(event);
         }
 
         void setWeather(WeatherRepository.Weather updated) {
@@ -577,14 +832,19 @@ public final class HomeWidgetStrip extends LinearLayout {
             super(context);
             setClickable(true);
             setFocusable(true);
-            setLongClickable(true);
-            setOnClickListener(v -> host.calendarCardTapped());
-            setOnLongClickListener(v -> {
-                v.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
-                host.homeWidgetLongPressed("calendar");
-                return true;
+            setOnClickListener(v -> {
+                if (!consumeSuppressedClick()) {
+                    host.calendarCardTapped();
+                }
             });
+            bindWidgetLongPress(this, "calendar");
             refresh();
+        }
+
+        @Override
+        public boolean onTouchEvent(MotionEvent event) {
+            handleCardTouch(this, event);
+            return super.onTouchEvent(event);
         }
 
         void refresh() {
@@ -692,18 +952,23 @@ public final class HomeWidgetStrip extends LinearLayout {
             super(context);
             setClickable(true);
             setFocusable(true);
-            setLongClickable(true);
-            setOnClickListener(v -> host.photosCardTapped());
-            setOnLongClickListener(v -> {
-                v.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
-                host.homeWidgetLongPressed("photos");
-                return true;
+            setOnClickListener(v -> {
+                if (!consumeSuppressedClick()) {
+                    host.photosCardTapped();
+                }
             });
+            bindWidgetLongPress(this, "photos");
             label.setColor(0xFFFFFFFF);
             label.setTextSize(Ui.dp(context, 12f));
             label.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
             label.setShadowLayer(4f, 0f, 1.2f, 0xCC000000);
             updateDescription();
+        }
+
+        @Override
+        public boolean onTouchEvent(MotionEvent event) {
+            handleCardTouch(this, event);
+            return super.onTouchEvent(event);
         }
 
         void updateDescription() {

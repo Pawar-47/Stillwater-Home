@@ -14,6 +14,7 @@ public final class WallpaperView extends View {
     private final Rect sourceRect = new Rect();
     private String style = WallpaperRenderer.DEFAULT;
     private Bitmap customBitmap;
+    private Bitmap presetBitmap;
 
     public WallpaperView(Context context) {
         this(context, null);
@@ -27,7 +28,17 @@ public final class WallpaperView extends View {
     public void setWallpaper(String styleId, Bitmap custom) {
         this.style = styleId == null ? WallpaperRenderer.DEFAULT : styleId;
         this.customBitmap = custom;
+        if (custom != null) {
+            this.presetBitmap = null;
+        }
         invalidate();
+    }
+
+    public void setPresetBitmap(Bitmap bitmap) {
+        if (presetBitmap != bitmap) {
+            presetBitmap = bitmap;
+            invalidate();
+        }
     }
 
     public String style() {
@@ -38,6 +49,16 @@ public final class WallpaperView extends View {
         return customBitmap;
     }
 
+    public Bitmap currentBitmap() {
+        if (customBitmap != null && !customBitmap.isRecycled()) {
+            return customBitmap;
+        }
+        if (presetBitmap != null && !presetBitmap.isRecycled()) {
+            return presetBitmap;
+        }
+        return null;
+    }
+
     @Override
     protected void onDraw(Canvas canvas) {
         int width = getWidth();
@@ -45,7 +66,7 @@ public final class WallpaperView extends View {
         if (width == 0 || height == 0) {
             return;
         }
-        Bitmap bitmap = customBitmap;
+        Bitmap bitmap = currentBitmap();
         if (bitmap != null && !bitmap.isRecycled()) {
             int bitmapWidth = bitmap.getWidth();
             int bitmapHeight = bitmap.getHeight();

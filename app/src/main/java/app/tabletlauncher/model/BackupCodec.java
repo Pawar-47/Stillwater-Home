@@ -13,9 +13,9 @@ public final class BackupCodec {
     public static final String FORMAT = "stillwater-home-backup";
     public static final int VERSION = 1;
     public static final String[] PRESET_WALLPAPERS = {
-            "aurora", "lake_dusk", "alpine_dawn", "mist_valley", "quiet_night",
-            "sunset_beach", "emerald_lagoon", "sakura_sky", "golden_dunes",
-            "violet_nebula", "crystal_ice", "coral_reef"
+            "ipados17_lake", "ipados17_light", "ipados17_dark",
+            "desert_peak_day", "desert_peak_night",
+            "lake_cliff_day", "lake_cliff_night", "lake_beach_day"
     };
     public static final String[] ACCENTS = {
             "auto", "blue", "purple", "pink", "orange", "green", "teal", "gold"
@@ -29,7 +29,7 @@ public final class BackupCodec {
 
     public static final class Settings {
         public String theme = "auto";
-        public String wallpaper = "aurora";
+        public String wallpaper = "ipados17_lake";
         public boolean showClock = true;
         public boolean themedIcons = true;
         public String iconMode = "auto";
@@ -42,6 +42,7 @@ public final class BackupCodec {
         public float iconScale = 1f;
         public String homeWidgetCards = "clock,weather,calendar,photos";
         public float homeWidgetScale = 1f;
+        public String homeWidgetOrder = "clock,weather,calendar,photos";
         public boolean showLabels = true;
 
         public JSONObject toJson() {
@@ -61,6 +62,7 @@ public final class BackupCodec {
                 object.put("iconScale", Math.round(iconScale * 100f) / 100f);
                 object.put("homeWidgetCards", homeWidgetCards);
                 object.put("homeWidgetScale", Math.round(homeWidgetScale * 100f) / 100f);
+                object.put("homeWidgetOrder", homeWidgetOrder);
                 object.put("showLabels", showLabels);
             } catch (JSONException ignored) {
                 // Values are primitives and strings.
@@ -77,7 +79,7 @@ public final class BackupCodec {
             if ("auto".equals(theme) || "light".equals(theme) || "dark".equals(theme)) {
                 settings.theme = theme;
             }
-            String wallpaper = object.optString("wallpaper", "aurora");
+            String wallpaper = object.optString("wallpaper", "ipados17_lake");
             for (String preset : PRESET_WALLPAPERS) {
                 if (preset.equals(wallpaper)) {
                     settings.wallpaper = preset;
@@ -144,6 +146,28 @@ public final class BackupCodec {
                 widgetScale = 1.0;
             }
             settings.homeWidgetScale = (float) Math.max(0.8, Math.min(1.3, widgetScale));
+            String orderRaw = object.optString("homeWidgetOrder", "clock,weather,calendar,photos");
+            Set<String> parsedOrder = new HashSet<>();
+            java.util.List<String> orderList = new java.util.ArrayList<>();
+            for (String part : orderRaw.split(",")) {
+                String id = part.trim();
+                if (allowedCards.contains(id) && parsedOrder.add(id)) {
+                    orderList.add(id);
+                }
+            }
+            for (String id : new String[]{"clock", "weather", "calendar", "photos"}) {
+                if (!parsedOrder.contains(id)) {
+                    orderList.add(id);
+                }
+            }
+            StringBuilder orderBuilder = new StringBuilder();
+            for (int i = 0; i < orderList.size(); i++) {
+                if (i > 0) {
+                    orderBuilder.append(',');
+                }
+                orderBuilder.append(orderList.get(i));
+            }
+            settings.homeWidgetOrder = orderBuilder.toString();
             settings.showLabels = object.optBoolean("showLabels", true);
             return settings;
         }

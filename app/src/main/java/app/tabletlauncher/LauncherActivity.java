@@ -163,6 +163,9 @@ public final class LauncherActivity extends Activity implements UiHost, AppLibra
     private int savedCurrentPage;
 
     private Bitmap customWallpaperBitmap;
+    private Bitmap presetWallpaperBitmap;
+    private String loadedPresetStyle;
+    private String presetLoadingStyle;
     private Bitmap backdropSwatch;
     private boolean customWallpaperLoading;
     private boolean packLoadInFlight;
@@ -612,12 +615,18 @@ public final class LauncherActivity extends Activity implements UiHost, AppLibra
             iconLoader.clear();
         }
         if (wallpaperView != null) {
+            wallpaperView.setPresetBitmap(null);
             wallpaperView.setWallpaper(WallpaperRenderer.DEFAULT, null);
         }
         if (customWallpaperBitmap != null && !customWallpaperBitmap.isRecycled()) {
             customWallpaperBitmap.recycle();
         }
         customWallpaperBitmap = null;
+        if (presetWallpaperBitmap != null && !presetWallpaperBitmap.isRecycled()) {
+            presetWallpaperBitmap.recycle();
+        }
+        presetWallpaperBitmap = null;
+        loadedPresetStyle = null;
         if (backdropSwatch != null && !backdropSwatch.isRecycled()) {
             backdropSwatch.recycle();
         }
@@ -636,6 +645,7 @@ public final class LauncherActivity extends Activity implements UiHost, AppLibra
             } else {
                 prefs.setWallpaper(WallpaperRenderer.DEFAULT);
                 setActiveWallpaper(WallpaperRenderer.DEFAULT, null);
+                loadPresetWallpaperAsync(WallpaperRenderer.DEFAULT);
             }
         } else {
             if (!WallpaperRenderer.isPreset(style)) {
@@ -643,6 +653,7 @@ public final class LauncherActivity extends Activity implements UiHost, AppLibra
                 prefs.setWallpaper(style);
             }
             setActiveWallpaper(style, null);
+            loadPresetWallpaperAsync(style);
         }
     }
 
@@ -651,19 +662,92 @@ public final class LauncherActivity extends Activity implements UiHost, AppLibra
             return;
         }
         wallpaperView.setWallpaper(style, custom);
-        Bitmap swatch = custom != null ? BackdropCache.fromBitmap(custom) : BackdropCache.fromStyle(style);
+        if (custom == null) {
+            boolean matchesLoaded = presetWallpaperBitmap != null && style.equals(loadedPresetStyle);
+            wallpaperView.setPresetBitmap(matchesLoaded ? presetWallpaperBitmap : null);
+        }
+        Bitmap swatch;
+        if (custom != null) {
+            swatch = BackdropCache.fromBitmap(custom);
+        } else if (presetWallpaperBitmap != null && style.equals(loadedPresetStyle)) {
+            swatch = BackdropCache.fromBitmap(presetWallpaperBitmap);
+        } else {
+            swatch = BackdropCache.fromStyle(style);
+        }
         Bitmap old = backdropSwatch;
         backdropSwatch = swatch;
         if (dockView != null) {
             dockView.applyWallpaperSwatch(swatch);
         }
-        if (old != null && old != swatch) {
+        if (old != null && old != swatch && !old.isRecycled()) {
             old.recycle();
         }
         if (homeWidgetStrip != null) {
             homeWidgetStrip.setPalette(Ui.isDark(this), Ui.accent(this));
             homeWidgetStrip.refreshDynamic();
         }
+    }
+
+    private void loadPresetWallpaperAsync(String style) {
+        if (destroyed || !WallpaperRenderer.isPreset(style)) {
+            return;
+        }
+        if (presetWallpaperBitmap != null && !presetWallpaperBitmap.isRecycled()
+                && style.equals(loadedPresetStyle)) {
+            return;
+        }
+        if (style.equals(presetLoadingStyle)) {
+            return;
+        }
+        presetLoadingStyle = style;
+        final int maxW = getResources().getDisplayMetrics().widthPixels;
+        final int maxH = getResources().getDisplayMetrics().heightPixels;
+        final Context appContext = getApplicationContext();
+        worker.execute(() -> {
+            final Bitmap loaded = WallpaperImages.load(appContext, style, maxW, maxH);
+            mainHandler.post(() -> {
+                if (style.equals(presetLoadingStyle)) {
+                    presetLoadingStyle = null;
+                }
+                if (destroyed) {
+                    if (loaded != null) {
+                        loaded.recycle();
+                    }
+                    return;
+                }
+                if (loaded == null) {
+                    return;
+                }
+                if ("custom".equals(prefs.wallpaper()) || !style.equals(prefs.wallpaper())) {
+                    loaded.recycle();
+                    return;
+                }
+                Bitmap oldPreset = presetWallpaperBitmap;
+                presetWallpaperBitmap = loaded;
+                loadedPresetStyle = style;
+                if (wallpaperView != null) {
+                    wallpaperView.setWallpaper(style, null);
+                    wallpaperView.setPresetBitmap(loaded);
+                }
+                Bitmap swatch = BackdropCache.fromBitmap(loaded);
+                if (swatch != null) {
+                    Bitmap oldSwatch = backdropSwatch;
+                    backdropSwatch = swatch;
+                    if (dockView != null) {
+                        dockView.applyWallpaperSwatch(swatch);
+                    }
+                    if (oldSwatch != null && oldSwatch != swatch && !oldSwatch.isRecycled()) {
+                        oldSwatch.recycle();
+                    }
+                }
+                if (oldPreset != null && oldPreset != loaded && !oldPreset.isRecycled()) {
+                    oldPreset.recycle();
+                }
+                if (homeWidgetStrip != null) {
+                    homeWidgetStrip.refreshDynamic();
+                }
+            });
+        });
     }
 
     private void loadCustomWallpaperAsync() {
@@ -687,6 +771,7 @@ public final class LauncherActivity extends Activity implements UiHost, AppLibra
                 if (bitmap == null) {
                     prefs.setWallpaper(WallpaperRenderer.DEFAULT);
                     setActiveWallpaper(WallpaperRenderer.DEFAULT, null);
+                    loadPresetWallpaperAsync(WallpaperRenderer.DEFAULT);
                     return;
                 }
                 Bitmap old = customWallpaperBitmap;
@@ -705,6 +790,7 @@ public final class LauncherActivity extends Activity implements UiHost, AppLibra
         }
         prefs.setWallpaper(id);
         setActiveWallpaper(id, null);
+        loadPresetWallpaperAsync(id);
     }
 
     @Override
@@ -774,6 +860,11 @@ public final class LauncherActivity extends Activity implements UiHost, AppLibra
                 if (old != null && old != decoded && !old.isRecycled()) {
                     old.recycle();
                 }
+                if (presetWallpaperBitmap != null && !presetWallpaperBitmap.isRecycled()) {
+                    presetWallpaperBitmap.recycle();
+                }
+                presetWallpaperBitmap = null;
+                loadedPresetStyle = null;
             });
         });
     }
@@ -1248,7 +1339,7 @@ public final class LauncherActivity extends Activity implements UiHost, AppLibra
                         // Keep generic label.
                     }
                     card = new WidgetCardView(this, appWidgetHost, info, item.widgetId, label,
-                            Ui.dp(this, item.widthDp), Ui.dp(this, item.heightDp), this::onWidgetOptions);
+                            Ui.dp(this, item.widthDp), Ui.dp(this, item.heightDp), widgetOptionsListener());
                     widgetCards.put(item.widgetId, card);
                 }
                 card.updateSize(Ui.dp(this, item.widthDp), Ui.dp(this, item.heightDp));
@@ -1671,7 +1762,22 @@ public final class LauncherActivity extends Activity implements UiHost, AppLibra
 
     @Override
     public void openCustomizeMenu(int page) {
-        openSettingsPanel();
+        List<ActionSheet.Action> actions = new ArrayList<>();
+        actions.add(ActionSheet.Action.of("Add Android widget", this::startAddWidgetPicker));
+        actions.add(ActionSheet.Action.of("Add or manage home widgets", () -> openSettingsPanel()));
+        actions.add(ActionSheet.Action.of("Change wallpaper", this::openWallpaperPanel));
+        actions.add(ActionSheet.Action.of("Edit pages", this::onEditPages));
+        actions.add(ActionSheet.Action.of("Add page", () -> {
+            int index = layout.addPage();
+            if (index < 0) {
+                toast("Maximum number of pages reached.");
+                return;
+            }
+            persistLayout();
+            rebuildHomeToPage(pagerPageForLayout(index));
+        }));
+        actions.add(ActionSheet.Action.of("Launcher settings & themes", this::openSettingsPanel));
+        new ActionSheet(this, null, "Customize Home", "Page " + (page + 1), actions).show();
     }
 
     @Override
@@ -2595,6 +2701,35 @@ public final class LauncherActivity extends Activity implements UiHost, AppLibra
         }
     }
 
+    private WidgetCardView.OptionsListener widgetOptionsListener() {
+        return new WidgetCardView.OptionsListener() {
+            @Override
+            public void onWidgetOptions(int widgetId) {
+                LauncherActivity.this.onWidgetOptions(widgetId);
+            }
+
+            @Override
+            public void onWidgetResize(int widgetId, int widthPx, int heightPx, boolean persist) {
+                LauncherActivity.this.onWidgetResize(widgetId, widthPx, heightPx, persist);
+            }
+        };
+    }
+
+    private void onWidgetResize(int widgetId, int widthPx, int heightPx, boolean persist) {
+        if (!persist) {
+            return;
+        }
+        float density = Ui.density(this);
+        int widthDp = Math.max(1, Math.round(widthPx / density));
+        int heightDp = Math.max(1, Math.round(heightPx / density));
+        if (layout.resizeWidget(widgetId, widthDp, heightDp)) {
+            persistLayout();
+            if (root != null) {
+                root.post(() -> rebuildHomeToPage(savedCurrentPage));
+            }
+        }
+    }
+
     private void onWidgetOptions(int widgetId) {
         WidgetItem item = layout.findWidget(widgetId);
         if (item == null) {
@@ -2837,6 +2972,21 @@ public final class LauncherActivity extends Activity implements UiHost, AppLibra
             homeWidgetStrip.updateConfiguration();
         }
         rebuildHomeToPage(savedCurrentPage);
+    }
+
+    @Override
+    public void homeWidgetReordered(List<String> order) {
+        prefs.setHomeWidgetOrder(order);
+        if (root != null) {
+            root.post(this::applyHomeWidgetPreferences);
+        } else {
+            applyHomeWidgetPreferences();
+        }
+    }
+
+    @Override
+    public void commitHomeWidgetScale(float scale) {
+        prefs.setHomeWidgetScale(scale);
     }
 
     @Override
@@ -3264,7 +3414,7 @@ public final class LauncherActivity extends Activity implements UiHost, AppLibra
 
     @Override
     public void drawCurrentWallpaper(Canvas canvas, float width, float height) {
-        Bitmap custom = wallpaperView == null ? null : wallpaperView.customBitmap();
+        Bitmap custom = wallpaperView == null ? null : wallpaperView.currentBitmap();
         if (custom != null && !custom.isRecycled()) {
             int bw = custom.getWidth();
             int bh = custom.getHeight();

@@ -31,6 +31,7 @@ public final class Prefs {
     private static final String KEY_KNOWN_APPS = "known_apps";
     private static final String KEY_HOME_WIDGET_CARDS = "home_widget_cards";
     private static final String KEY_HOME_WIDGET_SCALE = "home_widget_scale";
+    private static final String KEY_HOME_WIDGET_ORDER = "home_widget_order";
     private static final String KEY_SHOW_LABELS = "show_labels";
     public static final String[] HOME_WIDGET_IDS = {"clock", "weather", "calendar", "photos"};
 
@@ -87,7 +88,7 @@ public final class Prefs {
     }
 
     public String wallpaper() {
-        return preferences.getString(KEY_WALLPAPER, "aurora");
+        return preferences.getString(KEY_WALLPAPER, "ipados17_lake");
     }
 
     public void setWallpaper(String value) {
@@ -229,6 +230,58 @@ public final class Prefs {
         preferences.edit().putFloat(KEY_HOME_WIDGET_SCALE, clamp(value, 0.8f, 1.3f)).apply();
     }
 
+    /** Display order of the four home widget cards; always contains every known widget id. */
+    public java.util.List<String> homeWidgetOrder() {
+        java.util.List<String> result = new java.util.ArrayList<>();
+        String raw = preferences.getString(KEY_HOME_WIDGET_ORDER, "");
+        if (raw != null && !raw.isEmpty()) {
+            for (String part : raw.split(",")) {
+                String id = part.trim();
+                for (String allowed : HOME_WIDGET_IDS) {
+                    if (allowed.equals(id) && !result.contains(id)) {
+                        result.add(id);
+                    }
+                }
+            }
+        }
+        for (String id : HOME_WIDGET_IDS) {
+            if (!result.contains(id)) {
+                result.add(id);
+            }
+        }
+        return result;
+    }
+
+    public void setHomeWidgetOrder(java.util.List<String> order) {
+        java.util.List<String> normalized = new java.util.ArrayList<>();
+        if (order != null) {
+            for (String part : order) {
+                if (part == null) {
+                    continue;
+                }
+                String id = part.trim();
+                for (String allowed : HOME_WIDGET_IDS) {
+                    if (allowed.equals(id) && !normalized.contains(id)) {
+                        normalized.add(id);
+                    }
+                }
+            }
+        }
+        for (String id : HOME_WIDGET_IDS) {
+            if (!normalized.contains(id)) {
+                normalized.add(id);
+            }
+        }
+        StringBuilder builder = new StringBuilder();
+        for (String id : normalized) {
+            if (builder.length() > 0) {
+                builder.append(',');
+            }
+            builder.append(id);
+        }
+        preferences.edit().putString(KEY_HOME_WIDGET_ORDER, builder.toString()).apply();
+    }
+
     public boolean showLabels() {
         return preferences.getBoolean(KEY_SHOW_LABELS, true);
     }
@@ -292,6 +345,14 @@ public final class Prefs {
             }
         }
         settings.homeWidgetCards = widgetIds.toString();
+        StringBuilder widgetOrder = new StringBuilder();
+        for (String id : homeWidgetOrder()) {
+            if (widgetOrder.length() > 0) {
+                widgetOrder.append(',');
+            }
+            widgetOrder.append(id);
+        }
+        settings.homeWidgetOrder = widgetOrder.toString();
         settings.showLabels = showLabels();
         return settings;
     }
@@ -312,6 +373,7 @@ public final class Prefs {
                 .putFloat(KEY_ICON_SCALE, settings.iconScale)
                 .putString(KEY_HOME_WIDGET_CARDS, settings.homeWidgetCards)
                 .putFloat(KEY_HOME_WIDGET_SCALE, settings.homeWidgetScale)
+                .putString(KEY_HOME_WIDGET_ORDER, settings.homeWidgetOrder)
                 .putBoolean(KEY_SHOW_LABELS, settings.showLabels)
                 .apply();
     }

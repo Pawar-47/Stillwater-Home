@@ -36,7 +36,7 @@ public class BackupCodecTest {
         LauncherLayout layout = sampleLayout();
         BackupCodec.Settings settings = new BackupCodec.Settings();
         settings.theme = "dark";
-        settings.wallpaper = "quiet_night";
+        settings.wallpaper = "ipados17_dark";
         settings.showClock = false;
         settings.themedIcons = false;
         settings.dockScale = 1.15f;
@@ -51,7 +51,7 @@ public class BackupCodecTest {
         assertEquals(Arrays.asList("app.three/.Main#0"), restore.layout.favorites());
         assertTrue(restore.layout.widgets().isEmpty());
         assertEquals("dark", restore.settings.theme);
-        assertEquals("quiet_night", restore.settings.wallpaper);
+        assertEquals("ipados17_dark", restore.settings.wallpaper);
         assertFalse(restore.settings.showClock);
         assertFalse(restore.settings.themedIcons);
         assertEquals(1.15f, restore.settings.dockScale, 0.001f);
@@ -111,7 +111,7 @@ public class BackupCodecTest {
         assertFalse(restore.settings.showClock);
         assertTrue(restore.settings.showRecents);
         assertEquals("pack:com.example.pack", restore.settings.iconMode);
-        assertEquals("aurora", new BackupCodec.Settings().wallpaper);
+        assertEquals("ipados17_lake", new BackupCodec.Settings().wallpaper);
     }
 
     @Test

@@ -237,9 +237,19 @@ public final class PageGridView extends android.view.ViewGroup {
         int designRows = wideLandscape ? 3 : 5;
         rows = Math.max(1, (items.size() + columns - 1) / columns);
         cellHeight = normalCellHeight;
+        if (rows > rowsThatFit) {
+            // A page with a widget header (or many apps) has less vertical room: shrink its cells and
+            // icons just enough to fit every row instead of clipping or overlapping them.
+            int fittedCell = Math.max(Ui.dp(context, 48), height / rows);
+            int fittedIcon = fittedCell - labelArea - Ui.dp(context, 8);
+            if (fittedIcon < iconSize) {
+                iconSize = Math.max(Ui.dp(context, 28), fittedIcon);
+            }
+            cellHeight = Math.max(fittedCell, iconSize + Ui.dp(context, 8) + labelArea);
+        }
         capacity = columns * Math.min(Math.max(1, rowsThatFit), designRows);
         int gridHeight = rows * cellHeight;
-        gridTop = Math.max(0, (height - gridHeight) / 2);
+        gridTop = 0;
         gridLeft = 0;
         maxScroll = Math.max(0, gridHeight - height);
         if (scrollOffset > maxScroll) {

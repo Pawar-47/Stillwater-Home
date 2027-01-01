@@ -8,6 +8,8 @@ import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.RectF;
 import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.ScaleGestureDetector;
 import android.view.View;
 import android.view.ViewOutlineProvider;
 import android.widget.FrameLayout;
@@ -18,16 +20,27 @@ public final class WidgetCardView extends FrameLayout {
     private final int widgetId;
     private final String providerPackage;
     private final int radius;
+    private final OptionsListener optionsListener;
+    private int currentWidthPx;
+    private int currentHeightPx;
+    private float scaleStartWidth;
+    private float scaleStartHeight;
+    private final ScaleGestureDetector scaleDetector;
 
     public interface OptionsListener {
         void onWidgetOptions(int widgetId);
+
+        void onWidgetResize(int widgetId, int widthPx, int heightPx, boolean persist);
     }
 
-    public WidgetCardView(Context context, AppWidgetHost host, AppWidgetProviderInfo info,
+    public WidgetCardView(final Context context, AppWidgetHost host, AppWidgetProviderInfo info,
                           int widgetId, String label, int widthPx, int heightPx,
                           OptionsListener optionsListener) {
         super(context);
         this.widgetId = widgetId;
+        this.optionsListener = optionsListener;
+        this.currentWidthPx = widthPx;
+        this.currentHeightPx = heightPx;
         this.providerPackage = info.provider == null ? "" : info.provider.getPackageName();
         radius = Ui.dp(context, 24);
         setBackground(Ui.roundedStroke(Ui.color(context, 0x33000000, 0x33FFFFFF), radius,
@@ -37,6 +50,40 @@ public final class WidgetCardView extends FrameLayout {
             @Override
             public void getOutline(View view, android.graphics.Outline outline) {
                 outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), radius);
+            }
+        });
+        scaleDetector = new ScaleGestureDetector(context, new ScaleGestureDetector.SimpleOnScaleGestureListener() {
+            @Override
+            public boolean onScaleBegin(ScaleGestureDetector detector) {
+                scaleStartWidth = currentWidthPx;
+                scaleStartHeight = currentHeightPx;
+                return true;
+            }
+
+            @Override
+            public boolean onScale(ScaleGestureDetector detector) {
+                float factor = detector.getScaleFactor();
+                int newWidth = Math.max(Ui.dp(context, 140), Math.min(Ui.dp(context, 900),
+                        Math.round(scaleStartWidth * factor)));
+                int newHeight = Math.max(Ui.dp(context, 100), Math.min(Ui.dp(context, 700),
+                        Math.round(scaleStartHeight * factor)));
+                if (newWidth != currentWidthPx || newHeight != currentHeightPx) {
+                    currentWidthPx = newWidth;
+                    currentHeightPx = newHeight;
+                    updateSize(newWidth, newHeight);
+                    if (WidgetCardView.this.optionsListener != null) {
+                        WidgetCardView.this.optionsListener.onWidgetResize(widgetId, newWidth, newHeight, false);
+                    }
+                }
+                return true;
+            }
+
+            @Override
+            public void onScaleEnd(ScaleGestureDetector detector) {
+                if (WidgetCardView.this.optionsListener != null) {
+                    WidgetCardView.this.optionsListener.onWidgetResize(widgetId,
+                            currentWidthPx, currentHeightPx, true);
+                }
             }
         });
         hostView = host.createView(context, widgetId, info);
@@ -67,6 +114,8 @@ public final class WidgetCardView extends FrameLayout {
     }
 
     public void updateSize(int widthPx, int heightPx) {
+        currentWidthPx = widthPx;
+        currentHeightPx = heightPx;
         android.view.ViewGroup.LayoutParams params = getLayoutParams();
         if (!(params instanceof android.widget.LinearLayout.LayoutParams)) {
             params = new android.widget.LinearLayout.LayoutParams(widthPx, heightPx);
@@ -76,6 +125,17 @@ public final class WidgetCardView extends FrameLayout {
             params.height = heightPx;
         }
         setLayoutParams(params);
+    }
+
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent event) {
+        if (event.getPointerCount() > 1) {
+            cancelLongPress();
+        }
+        if (scaleDetector != null) {
+            scaleDetector.onTouchEvent(event);
+        }
+        return super.dispatchTouchEvent(event);
     }
 
     public int widgetId() {

@@ -146,6 +146,8 @@ public final class WallpaperPanel extends PanelDialog {
         private final Path clip = new Path();
         private final RectF rect = new RectF();
         private final android.graphics.Rect src = new android.graphics.Rect();
+        private Bitmap thumbnail;
+        private boolean requested;
 
         WallpaperPreviewView(Context context, String styleId, Bitmap bitmap) {
             super(context);
@@ -167,9 +169,24 @@ public final class WallpaperPanel extends PanelDialog {
             clip.addRoundRect(rect, radius, radius, Path.Direction.CW);
             int save = canvas.save();
             canvas.clipPath(clip);
-            if ("custom".equals(styleId) && bitmap != null && !bitmap.isRecycled()) {
-                int bw = bitmap.getWidth();
-                int bh = bitmap.getHeight();
+            Bitmap image = null;
+            if ("custom".equals(styleId)) {
+                image = bitmap;
+            } else {
+                image = thumbnail;
+                if (image == null && !requested) {
+                    requested = true;
+                    final int targetW = Math.max(1, Math.round(w * 2f));
+                    final int targetH = Math.max(1, Math.round(h * 2f));
+                    WallpaperImages.requestThumbnail(getContext(), styleId, targetW, targetH, loaded -> {
+                        thumbnail = loaded;
+                        invalidate();
+                    });
+                }
+            }
+            if (image != null && !image.isRecycled()) {
+                int bw = image.getWidth();
+                int bh = image.getHeight();
                 float targetAspect = w / h;
                 float bmpAspect = bw / (float) bh;
                 int cw;
@@ -184,7 +201,7 @@ public final class WallpaperPanel extends PanelDialog {
                 int left = (bw - cw) / 2;
                 int top = (bh - ch) / 2;
                 src.set(left, top, left + cw, top + ch);
-                canvas.drawBitmap(bitmap, src, rect, paint);
+                canvas.drawBitmap(image, src, rect, paint);
             } else {
                 WallpaperRenderer.draw(canvas, w, h, styleId);
             }
