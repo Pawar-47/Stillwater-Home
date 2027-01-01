@@ -2717,6 +2717,7 @@ public final class LauncherActivity extends Activity implements UiHost, AppLibra
 
     @Override
     public void openWallpaperPicker() {
+        dismissControlCenterNow();
         openWallpaperPanel();
     }
 
@@ -2998,6 +2999,7 @@ public final class LauncherActivity extends Activity implements UiHost, AppLibra
 
     @Override
     public void openSystemPanel(String panel) {
+        dismissControlCenterNow();
         try {
             Intent intent;
             if ("wifi".equals(panel)) {
@@ -3023,16 +3025,19 @@ public final class LauncherActivity extends Activity implements UiHost, AppLibra
 
     @Override
     public void openHomeSettings() {
+        dismissControlCenterNow();
         openSettingsPanel();
     }
 
     @Override
     public void openAddWidget() {
+        dismissControlCenterNow();
         startAddWidgetPicker();
     }
 
     @Override
     public void openMusicApp() {
+        dismissControlCenterNow();
         if (!launchFirstInstalled("com.android.music", "org.lineageos.music", "org.lineageos.eleven",
                 "org.lineageos.twelve", "com.google.android.apps.youtube.music", "com.spotify.music",
                 "com.apple.android.music")) {
