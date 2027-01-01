@@ -1,6 +1,7 @@
 package app.tabletlauncher;
 
 import android.app.Activity;
+import android.annotation.SuppressLint;
 import android.appwidget.AppWidgetHost;
 import android.appwidget.AppWidgetManager;
 import android.appwidget.AppWidgetProviderInfo;
@@ -402,6 +403,7 @@ public final class LauncherActivity extends Activity implements UiHost, AppLibra
 
     @Override
     @SuppressWarnings("deprecation")
+    @SuppressLint("GestureBackNavigation") // API 33+ uses the registered OnBackInvokedCallback; this is the pre-33 path.
     public void onBackPressed() {
         handleBack();
     }
