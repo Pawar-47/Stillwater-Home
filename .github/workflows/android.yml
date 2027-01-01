@@ -75,13 +75,14 @@ jobs:
       - name: Run unit tests, lint and assemble APKs
         run: |
           set +e
-          ./gradlew --no-daemon testDebugUnitTest lintDebug assembleDebug assembleRelease --stacktrace > gradle-build.log 2>&1
+          ./gradlew --no-daemon testDebugUnitTest lintDebug assembleDebug assembleRelease > gradle-build.log 2>&1
           status=$?
           echo "Gradle exit status: $status"
-          grep -n -E "(^e: |^w: .*error|error:|FAILURE:|What went wrong|Execution failed|Caused by:|> Task .* FAILED|^\* Try:)" gradle-build.log | head -n 120 || true
           if [ "$status" -ne 0 ]; then
             echo "----- Gradle log tail -----"
-            tail -n 80 gradle-build.log
+            tail -n 35 gradle-build.log
+            echo "----- Key error lines -----"
+            grep -n -E "(^e: |error:|FAILED|FAILURE:|What went wrong|Execution failed|Caused by:|> Task .* FAILED|Tests? .*failed|AssertionError|expected:|Expected|Lint found)" gradle-build.log | tail -n 60 || true
           fi
           exit $status
 
