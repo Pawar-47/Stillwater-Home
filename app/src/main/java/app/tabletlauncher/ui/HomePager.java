@@ -1,0 +1,330 @@
+package app.tabletlauncher.ui;
+
+import android.content.Context;
+import android.view.MotionEvent;
+import android.view.VelocityTracker;
+import android.view.View;
+import android.view.ViewConfiguration;
+import android.view.ViewGroup;
+import android.widget.Scroller;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import app.tabletlauncher.model.HomeItem;
+
+/** Lightweight horizontal home pager with fling, snap and lazy page building. */
+public final class HomePager extends ViewGroup {
+    public interface OnPageChangedListener {
+        void onPageChanged(int page, int pageCount);
+    }
+
+    private final List<PageGridView> pages = new ArrayList<>();
+    private final Scroller scroller;
+    private final int touchSlop;
+    private final int minimumVelocity;
+    private final int maximumVelocity;
+    private UiHost host;
+    private OnPageChangedListener listener;
+    private int currentPage;
+    private int pageWidth;
+    private boolean dragging;
+    private float downX;
+    private float downY;
+    private float lastX;
+    private VelocityTracker velocityTracker;
+    private long lastTouchTime;
+
+    public HomePager(Context context) {
+        super(context);
+        setClipChildren(true);
+        setClipToPadding(true);
+        scroller = new Scroller(context);
+        ViewConfiguration configuration = ViewConfiguration.get(context);
+        touchSlop = configuration.getScaledTouchSlop();
+        minimumVelocity = Math.max(configuration.getScaledMinimumFlingVelocity(), Ui.dp(context, 120));
+        maximumVelocity = configuration.getScaledMaximumFlingVelocity();
+    }
+
+    public void setHost(UiHost host) {
+        this.host = host;
+    }
+
+    public void setOnPageChangedListener(OnPageChangedListener listener) {
+        this.listener = listener;
+    }
+
+    public void setPages(List<List<HomeItem>> newPages, int requestedPage) {
+        removeAllViews();
+        pages.clear();
+        for (int i = 0; i < newPages.size(); i++) {
+            PageGridView grid = new PageGridView(getContext());
+            grid.setHost(host);
+            grid.setPage(i, newPages.get(i));
+            addView(grid);
+            pages.add(grid);
+        }
+        currentPage = Ui.clamp(requestedPage, 0, Math.max(0, pages.size() - 1));
+        ensureAround(currentPage);
+        if (pageWidth > 0) {
+            scrollTo(currentPage * pageWidth, 0);
+        }
+        if (listener != null) {
+            listener.onPageChanged(currentPage, pages.size());
+        }
+        requestLayout();
+    }
+
+    public int pageCount() {
+        return pages.size();
+    }
+
+    public int currentPage() {
+        return currentPage;
+    }
+
+    public PageGridView currentGrid() {
+        if (pages.isEmpty()) {
+            return null;
+        }
+        return pages.get(Ui.clamp(currentPage, 0, pages.size() - 1));
+    }
+
+    public PageGridView gridAt(int index) {
+        if (index < 0 || index >= pages.size()) {
+            return null;
+        }
+        return pages.get(index);
+    }
+
+    public int capacity() {
+        for (PageGridView grid : pages) {
+            if (grid.capacity() > 0) {
+                return grid.capacity();
+            }
+        }
+        return 18;
+    }
+
+    public int desiredRows() {
+        if (pages.isEmpty()) {
+            return 3;
+        }
+        return PageGridView.designRowsFor(Math.max(1, pageWidth), Math.max(1, getHeight()), getContext());
+    }
+
+    public void ensureAround(int page) {
+        for (int i = 0; i < pages.size(); i++) {
+            PageGridView grid = pages.get(i);
+            if (Math.abs(i - page) <= 1) {
+                grid.ensureBuilt();
+            } else if (grid.isBuilt()) {
+                grid.release();
+            }
+        }
+    }
+
+    public boolean switchForDrag(int direction) {
+        int target = currentPage + direction;
+        if (target < 0 || target >= pages.size() || pageWidth <= 0) {
+            return false;
+        }
+        setCurrentPage(target, true);
+        return true;
+    }
+
+    public void setCurrentPage(int page, boolean smooth) {
+        if (pages.isEmpty()) {
+            return;
+        }
+        int target = Ui.clamp(page, 0, pages.size() - 1);
+        boolean changed = target != currentPage;
+        currentPage = target;
+        ensureAround(target);
+        if (listener != null && changed) {
+            listener.onPageChanged(currentPage, pages.size());
+        }
+        if (pageWidth <= 0) {
+            return;
+        }
+        int destination = target * pageWidth;
+        if (smooth && Ui.animDuration(getContext(), 1) > 0) {
+            scroller.abortAnimation();
+            int dx = destination - getScrollX();
+            scroller.startScroll(getScrollX(), 0, dx, 0, 260);
+            postInvalidateOnAnimation();
+        } else {
+            scroller.abortAnimation();
+            scrollTo(destination, 0);
+        }
+    }
+
+    @Override
+    protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+        int width = MeasureSpec.getSize(widthMeasureSpec);
+        int height = MeasureSpec.getSize(heightMeasureSpec);
+        pageWidth = width;
+        int exactWidth = MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY);
+        int exactHeight = MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY);
+        for (PageGridView page : pages) {
+            page.measure(exactWidth, exactHeight);
+        }
+        setMeasuredDimension(width, height);
+    }
+
+    @Override
+    protected void onLayout(boolean changed, int l, int t, int r, int b) {
+        int height = b - t;
+        for (int i = 0; i < pages.size(); i++) {
+            pages.get(i).layout(i * pageWidth, 0, (i + 1) * pageWidth, height);
+        }
+        if (!dragging && !scroller.isFinished()) {
+            scroller.abortAnimation();
+        }
+        if (!dragging) {
+            scrollTo(currentPage * pageWidth, 0);
+        }
+        int target = currentPage * pageWidth;
+        if (getScrollX() != target && !dragging && scroller.isFinished()) {
+            scrollTo(target, 0);
+        }
+    }
+
+    @Override
+    public void computeScroll() {
+        if (scroller.computeScrollOffset()) {
+            int x = scroller.getCurrX();
+            scrollTo(x, 0);
+            postInvalidateOnAnimation();
+        }
+    }
+
+    @Override
+    public boolean onInterceptTouchEvent(MotionEvent event) {
+        if (pages.size() <= 1) {
+            return false;
+        }
+        int action = event.getActionMasked();
+        switch (action) {
+            case MotionEvent.ACTION_DOWN:
+                downX = event.getX();
+                downY = event.getY();
+                lastX = downX;
+                dragging = false;
+                lastTouchTime = event.getEventTime();
+                if (!scroller.isFinished()) {
+                    scroller.abortAnimation();
+                    dragging = true;
+                    return true;
+                }
+                return false;
+            case MotionEvent.ACTION_MOVE:
+                float x = event.getX();
+                float dx = x - downX;
+                float dy = event.getY() - downY;
+                if (!dragging && Math.abs(dx) > touchSlop && Math.abs(dx) > Math.abs(dy) * 1.15f) {
+                    dragging = true;
+                    lastX = x;
+                    return true;
+                }
+                return dragging;
+            case MotionEvent.ACTION_UP:
+            case MotionEvent.ACTION_CANCEL:
+                dragging = false;
+                return false;
+            default:
+                return dragging;
+        }
+    }
+
+    @Override
+    public boolean onTouchEvent(MotionEvent event) {
+        if (pages.size() <= 1) {
+            return super.onTouchEvent(event);
+        }
+        int action = event.getActionMasked();
+        if (velocityTracker == null) {
+            velocityTracker = VelocityTracker.obtain();
+        }
+        velocityTracker.addMovement(event);
+        switch (action) {
+            case MotionEvent.ACTION_DOWN:
+                downX = event.getX();
+                downY = event.getY();
+                lastX = downX;
+                if (!scroller.isFinished()) {
+                    scroller.abortAnimation();
+                }
+                return true;
+            case MotionEvent.ACTION_MOVE:
+                float x = event.getX();
+                if (!dragging) {
+                    float dx = x - downX;
+                    float dy = event.getY() - downY;
+                    if (Math.abs(dx) > touchSlop && Math.abs(dx) > Math.abs(dy) * 1.15f) {
+                        dragging = true;
+                        lastX = x;
+                    }
+                    return true;
+                }
+                float delta = lastX - x;
+                int maxScroll = Math.max(0, (pages.size() - 1) * pageWidth);
+                int target = Ui.clamp(getScrollX() + Math.round(delta), 0, maxScroll);
+                if (getScrollX() + delta < 0) {
+                    delta *= 0.35f;
+                    target = 0;
+                } else if (getScrollX() + delta > maxScroll) {
+                    delta *= 0.35f;
+                    target = maxScroll;
+                }
+                scrollTo(target, 0);
+                lastX = x;
+                return true;
+            case MotionEvent.ACTION_UP:
+                if (dragging && velocityTracker != null) {
+                    velocityTracker.computeCurrentVelocity(1000, maximumVelocity);
+                    float velocityX = velocityTracker.getXVelocity();
+                    int targetPage;
+                    if (Math.abs(velocityX) > minimumVelocity) {
+                        targetPage = currentPage + (velocityX < 0 ? 1 : -1);
+                    } else {
+                        targetPage = Math.round((getScrollX() + pageWidth * 0.5f) / (float) pageWidth);
+                    }
+                    dragging = false;
+                    setCurrentPage(targetPage, true);
+                }
+                recycleVelocityTracker();
+                return true;
+            case MotionEvent.ACTION_CANCEL:
+                if (dragging) {
+                    dragging = false;
+                    setCurrentPage(currentPage, true);
+                }
+                recycleVelocityTracker();
+                return true;
+            default:
+                return true;
+        }
+    }
+
+    private void recycleVelocityTracker() {
+        if (velocityTracker != null) {
+            velocityTracker.recycle();
+            velocityTracker = null;
+        }
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        recycleVelocityTracker();
+        super.onDetachedFromWindow();
+    }
+
+    public void onTrimMemory() {
+        for (PageGridView page : pages) {
+            if (page.pageIndex() != currentPage && Math.abs(page.pageIndex() - currentPage) > 1) {
+                page.release();
+            }
+        }
+    }
+}

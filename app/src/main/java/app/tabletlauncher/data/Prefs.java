@@ -1,0 +1,227 @@
+package app.tabletlauncher.data;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import app.tabletlauncher.model.BackupCodec;
+import app.tabletlauncher.model.LauncherLayout;
+
+/** Personalization and atomic layout persistence in private SharedPreferences. */
+public final class Prefs {
+    private static final String FILE = "stillwater_home";
+    private static final String LEGACY_FILE = "home";
+    private static final String KEY_LAYOUT = "layout_json";
+    private static final String KEY_THEME = "theme";
+    private static final String KEY_WALLPAPER = "wallpaper_style";
+    private static final String KEY_SHOW_CLOCK = "show_clock";
+    private static final String KEY_THEMED_ICONS = "themed_icons";
+    private static final String KEY_ICON_MODE = "icon_mode";
+    private static final String KEY_DOCK_SCALE = "dock_scale";
+    private static final String KEY_DOCK_OFFSET = "dock_offset_dp";
+    private static final String KEY_SHOW_RECENTS = "show_recents";
+
+    private final SharedPreferences preferences;
+
+    public Prefs(Context context) {
+        preferences = context.getSharedPreferences(FILE, Context.MODE_PRIVATE);
+    }
+
+    public LauncherLayout loadLayout() {
+        String json = preferences.getString(KEY_LAYOUT, null);
+        if (json != null) {
+            try {
+                return LauncherLayout.parse(json);
+            } catch (JSONException ignored) {
+                // Corrupt local layout: reseed below.
+            }
+        }
+        LauncherLayout migrated = migrateLegacy();
+        if (migrated != null) {
+            saveLayout(migrated);
+            return migrated;
+        }
+        return null;
+    }
+
+    /** Atomic write: SharedPreferences persists through its backup-file rename. */
+    public void saveLayout(LauncherLayout layout) {
+        preferences.edit().putString(KEY_LAYOUT, layout.toJsonString(true)).apply();
+    }
+
+    public void clearLayout() {
+        preferences.edit().remove(KEY_LAYOUT).apply();
+    }
+
+    public String theme() {
+        String value = preferences.getString(KEY_THEME, "auto");
+        if ("light".equals(value) || "dark".equals(value)) {
+            return value;
+        }
+        return "auto";
+    }
+
+    public void setTheme(String value) {
+        preferences.edit().putString(KEY_THEME, value).apply();
+    }
+
+    public String wallpaper() {
+        return preferences.getString(KEY_WALLPAPER, "lake_dusk");
+    }
+
+    public void setWallpaper(String value) {
+        preferences.edit().putString(KEY_WALLPAPER, value).apply();
+    }
+
+    public boolean showClock() {
+        return preferences.getBoolean(KEY_SHOW_CLOCK, true);
+    }
+
+    public void setShowClock(boolean value) {
+        preferences.edit().putBoolean(KEY_SHOW_CLOCK, value).apply();
+    }
+
+    public boolean themedIcons() {
+        return preferences.getBoolean(KEY_THEMED_ICONS, true);
+    }
+
+    public void setThemedIcons(boolean value) {
+        preferences.edit().putBoolean(KEY_THEMED_ICONS, value).apply();
+    }
+
+    public String iconMode() {
+        String value = preferences.getString(KEY_ICON_MODE, "auto");
+        if ("original".equals(value) || (value.startsWith("pack:") && value.length() > 5)) {
+            return value;
+        }
+        return "auto";
+    }
+
+    public void setIconMode(String value) {
+        preferences.edit().putString(KEY_ICON_MODE, value).apply();
+    }
+
+    public float dockScale() {
+        return clamp(preferences.getFloat(KEY_DOCK_SCALE, 1f), 0.8f, 1.2f);
+    }
+
+    public void setDockScale(float value) {
+        preferences.edit().putFloat(KEY_DOCK_SCALE, clamp(value, 0.8f, 1.2f)).apply();
+    }
+
+    public int dockOffsetDp() {
+        return Math.max(0, Math.min(48, preferences.getInt(KEY_DOCK_OFFSET, 0)));
+    }
+
+    public void setDockOffsetDp(int value) {
+        preferences.edit().putInt(KEY_DOCK_OFFSET, Math.max(0, Math.min(48, value))).apply();
+    }
+
+    public boolean showRecents() {
+        return preferences.getBoolean(KEY_SHOW_RECENTS, false);
+    }
+
+    public void setShowRecents(boolean value) {
+        preferences.edit().putBoolean(KEY_SHOW_RECENTS, value).apply();
+    }
+
+    public BackupCodec.Settings exportSettings() {
+        BackupCodec.Settings settings = new BackupCodec.Settings();
+        settings.theme = theme();
+        settings.wallpaper = "custom".equals(wallpaper()) ? "custom" : wallpaper();
+        settings.showClock = showClock();
+        settings.themedIcons = themedIcons();
+        settings.iconMode = iconMode();
+        settings.dockScale = dockScale();
+        settings.dockOffsetDp = dockOffsetDp();
+        settings.showRecents = showRecents();
+        return settings;
+    }
+
+    public void importSettings(BackupCodec.Settings settings) {
+        preferences.edit()
+                .putString(KEY_THEME, settings.theme)
+                .putString(KEY_WALLPAPER, settings.wallpaper)
+                .putBoolean(KEY_SHOW_CLOCK, settings.showClock)
+                .putBoolean(KEY_THEMED_ICONS, settings.themedIcons)
+                .putString(KEY_ICON_MODE, settings.iconMode)
+                .putFloat(KEY_DOCK_SCALE, settings.dockScale)
+                .putInt(KEY_DOCK_OFFSET, settings.dockOffsetDp)
+                .putBoolean(KEY_SHOW_RECENTS, settings.showRecents)
+                .apply();
+    }
+
+    @SuppressWarnings("deprecation")
+    private LauncherLayout migrateLegacy() {
+        SharedPreferences legacy = preferences.getContext().getSharedPreferences(LEGACY_FILE, Context.MODE_PRIVATE);
+        String oldItems = legacy.getString("items", null);
+        if (oldItems == null) {
+            return null;
+        }
+        try {
+            org.json.JSONArray items = new org.json.JSONArray(oldItems);
+            java.util.Map<String, java.util.List<String>> folders = new java.util.LinkedHashMap<>();
+            java.util.List<String> topLevel = new java.util.ArrayList<>();
+            org.json.JSONArray oldFavorites = new org.json.JSONArray(legacy.getString("favorites", "[]"));
+            for (int i = 0; i < items.length(); i++) {
+                JSONObject item = items.getJSONObject(i);
+                String key = item.optString("key", "");
+                if (key.isEmpty()) {
+                    continue;
+                }
+                String folder = item.optString("folder", null);
+                if (folder != null && !folder.isEmpty()) {
+                    java.util.List<String> children = folders.get(folder);
+                    if (children == null) {
+                        children = new java.util.ArrayList<>();
+                        folders.put(folder, children);
+                        topLevel.add("folder:" + folder);
+                    }
+                    children.add(key);
+                } else {
+                    topLevel.add(key);
+                }
+            }
+            int folderIndex = 0;
+            // Rebuild via JSON so folder items can be inserted directly.
+            JSONObject root = new JSONObject();
+            org.json.JSONArray pages = new org.json.JSONArray();
+            org.json.JSONArray page = new org.json.JSONArray();
+            folderIndex = 0;
+            for (String entry : topLevel) {
+                if (entry.startsWith("folder:")) {
+                    String oldId = entry.substring(7);
+                    java.util.List<String> children = folders.get(oldId);
+                    if (children != null && children.size() >= 2) {
+                        JSONObject folderObject = new JSONObject();
+                        folderObject.put("type", "folder");
+                        folderObject.put("id", "migrated-folder-" + (folderIndex++));
+                        folderObject.put("title", "Folder");
+                        folderObject.put("children", new org.json.JSONArray(children));
+                        page.put(folderObject);
+                    } else if (children != null && children.size() == 1) {
+                        page.put(new JSONObject().put("type", "app").put("key", children.get(0)));
+                    }
+                } else {
+                    page.put(new JSONObject().put("type", "app").put("key", entry));
+                }
+            }
+            pages.put(page);
+            root.put("pages", pages);
+            org.json.JSONArray favorites = new org.json.JSONArray();
+            for (int i = 0; i < oldFavorites.length(); i++) {
+                favorites.put(oldFavorites.getString(i));
+            }
+            root.put("favorites", favorites);
+            return LauncherLayout.parse(root.toString());
+        } catch (JSONException e) {
+            return null;
+        }
+    }
+
+    private static float clamp(float value, float min, float max) {
+        return Math.max(min, Math.min(max, value));
+    }
+}

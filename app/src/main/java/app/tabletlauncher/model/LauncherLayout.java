@@ -103,6 +103,16 @@ public final class LauncherLayout {
         return item.isFolder() ? item.title : null;
     }
 
+    /** Ordered copy of a folder's app keys, or an empty list when the folder does not exist. */
+    public List<String> folderChildrenList(String folderId) {
+        Location location = locateNode(folderId);
+        if (location == null || location.inFolder) {
+            return Collections.emptyList();
+        }
+        HomeItem item = pages.get(location.page).get(location.itemIndex);
+        return item.isFolder() ? new ArrayList<>(item.children) : Collections.emptyList();
+    }
+
     public boolean hasFolderWithTitleOnPage(int pageIndex, String title, String exceptFolderId) {
         if (pageIndex < 0 || pageIndex >= pages.size()) {
             return false;
